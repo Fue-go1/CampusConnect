@@ -42,7 +42,6 @@ export const icons = {
   upload: svg('<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/>'),
   ticket: svg('<path d="M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4z"/>'),
   chevronRight: svg('<path d="m9 6 6 6-6 6"/>'),
-  chevronLeft: svg('<path d="m15 6-6 6 6 6"/>'),
   pause: svg('<path d="M9 5v14M15 5v14"/>'),
   play: svg('<path d="M8 5v14l11-7z"/>'),
   join: svg('<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M3 12h12M11 8l4 4-4 4"/>'),

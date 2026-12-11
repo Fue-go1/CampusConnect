@@ -1,7 +1,8 @@
 /**
  * discover.js — Screen 02: Discover feed (home)
- * 1. Featured: the three poster events in a carousel, with the posters'
- *    Figma animations (components/carousel.js).
+ * 1. "Featured on campus": a row of the three poster events, swiped
+ *    sideways. The posters play their Figma animations, with a Pause /
+ *    Play button on each (components/posterMotion.js).
  * 2. "This week for you": a short list (Hick's law) of events in the next
  *    7 days that match the student's interests or followed clubs and do not
  *    clash with their timetable, each with a reason label, plus one
@@ -18,8 +19,8 @@ import { KEYS } from '../store.js';
 import { getEvents, getClubs } from '../data.js';
 import { recommend } from '../recommend.js';
 import { CATEGORIES, esc, eventStart, startOfDay, addDays, now, plural, isDesktop, greeting, dateBadge } from '../utils.js';
-import { eventCard, emptyState, featureCard, dateRow } from '../components/eventCard.js';
-import { featuredCarousel, initCarousel } from '../components/carousel.js';
+import { eventCard, emptyState, featureCard, dateRow, posterCard } from '../components/eventCard.js';
+import { initPosterMotion } from '../components/posterMotion.js';
 import { icons } from '../components/icons.js';
 
 // Filters are remembered for the session so they survive opening an event and coming back.
@@ -113,7 +114,11 @@ export default {
       </div>
 
       <div id="personal-sections" ${filters.query ? 'hidden' : ''}>
-        ${featuredCarousel(featured)}
+        ${featured.length ? `
+        <section class="section" aria-labelledby="featured-title">
+          <h2 class="section-title" id="featured-title">Featured on campus</h2>
+          <ul class="poster-strip" role="list">${featured.map((ev) => `<li>${posterCard(ev)}</li>`).join('')}</ul>
+        </section>` : ''}
         ${forYouSection(events)}
       </div>
 
@@ -179,7 +184,7 @@ export default {
     main.querySelectorAll('input[name="when"]').forEach((r) => r.addEventListener('change', () => { filters.when = r.value; drawList(); }));
     main.querySelector('#filter-category').addEventListener('change', (e) => { filters.category = e.target.value; drawList(); });
     main.querySelector('#filter-club').addEventListener('change', (e) => { filters.club = e.target.value; drawList(); });
-    return initCarousel(main);
+    return initPosterMotion(main);
   },
 };
 
@@ -262,7 +267,6 @@ function deskFiltered(upcoming) {
 
 function renderDesktop(main) {
   const upcoming = getEvents().filter((ev) => !ev.isPast);
-  const featured = upcoming.filter((ev) => ev.featured).sort(byDate);
   main.innerHTML = `
     <header class="dhead">
       <div class="dhead__text">
@@ -278,20 +282,20 @@ function renderDesktop(main) {
     <div class="chips dchips" role="group" aria-label="Filter events">
       ${DESK_CHIPS.map((c) => `<button type="button" class="chip" data-chip="${esc(c.value)}" aria-pressed="${deskChip === c.value && !filters.query.trim()}">${esc(c.label)}</button>`).join('')}
     </div>
-    <div id="desk-featured">${featuredCarousel(featured, { headingClass: 'mlabel' })}</div>
     <p class="sr-only" id="desk-status" role="status"></p>
     <div id="desk-results"></div>`;
 
   const out = main.querySelector('#desk-results');
-  const featuredBox = main.querySelector('#desk-featured');
   const status = main.querySelector('#desk-status');
   const search = main.querySelector('#search-input');
+  let stopMotion = () => {};
   const draw = () => {
     const searching = Boolean(filters.query.trim());
     main.querySelectorAll('[data-chip]').forEach((b) => b.setAttribute('aria-pressed', String(!searching && b.dataset.chip === deskChip)));
     const home = !searching && deskChip === 'foryou';
-    featuredBox.hidden = !home; // the carousel belongs to the "For you" view only
+    stopMotion();
     out.innerHTML = home ? deskForYou(upcoming) : deskFiltered(upcoming);
+    stopMotion = initPosterMotion(out); // posters in the grid play their Figma animations
     status.textContent = out.querySelector('.mlabel')?.textContent || '';
     out.querySelector('#clear-filters')?.addEventListener('click', () => {
       filters.query = ''; search.value = ''; deskChip = 'foryou'; draw(); search.focus();
@@ -305,5 +309,5 @@ function renderDesktop(main) {
     filters.query = ''; search.value = '';
     draw();
   }));
-  return initCarousel(main);
+  return () => stopMotion();
 }

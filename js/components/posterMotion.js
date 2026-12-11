@@ -12,12 +12,16 @@
  * still copy in the PNG. At time 0 the stage looks exactly like the PNG, so
  * a paused poster and a missing stage look the same.
  *
- * Animations use the Web Animations API and are created paused. The
- * carousel decides which poster plays (only the one on screen), and the
- * Pause button or `prefers-reduced-motion` keeps them still.
+ * Animations use the Web Animations API and are created paused.
+ * initPosterMotion() plays a poster only while it is on screen, and gives
+ * every animated poster a Pause / Play button (WCAG 2.2.2 Pause, Stop,
+ * Hide). The choice applies to all posters and is remembered on the
+ * device; with "reduce motion" on in the device settings, posters start
+ * paused until the user presses Play.
  */
-import { esc } from '../utils.js';
-import { categoryBlock } from './eventCard.js';
+import * as store from '../store.js';
+import { KEYS } from '../store.js';
+import { icons } from './icons.js';
 
 const A = 'posters/anim/';
 const W = 800;  // poster width in Figma
@@ -60,7 +64,6 @@ const MIC_EASE = 'cubic-bezier(0.5, 0, 0.5, 1)'; // Figma's curve for the microp
 /* ---------------------------------------------------- Open Mic Night */
 
 const openMic = {
-  theme: { bg: '#801633', fg: '#F7EDD3', muted: '#FFB3C9' },
   stage: () => `
     <!-- L-shaped patch: narrow at the top so it stays clear of the "Open" lettering -->
     <div class="ap-clip" style="${box(585, 204, 215, 165, 'background:#F7EDD3')}"></div>
@@ -140,7 +143,6 @@ function jiggle(letter) {
 }
 
 const praiseThee = {
-  theme: { bg: '#110F0E', fg: '#F0E4CF', muted: '#CFC2AF' },
   stage: () => `
     <div class="ap-clip" style="${box(55, 140, 690, 132)}">
       <div class="ap-box" style="${box(-55, -140, W, H)}">
@@ -191,7 +193,6 @@ function runeDrift({ start: s, dx, dy }) {
 // Card positions in the poster: roster cards start at (52, 523) with a
 // 4px border, so their insides start at (56, 527) and (292, 527).
 const pixelArtJam = {
-  theme: { bg: '#1C1939', fg: '#F0EEFF', muted: '#C1B8F4' },
   stage: () => `
     <div class="ap-clip ap-pixel" style="${box(56, 553, 216, 155, 'background:#C5BFED')}">
       <img class="ap-img" data-anim="arm1" src="${A}pixel-art-jam-arm-1.png" alt="" style="${box(-4, -26, 192, 192)}">
@@ -240,24 +241,15 @@ export function hasMotion(ev) {
   return Boolean(ev && POSTERS[ev.poster]);
 }
 
-/** Colours for a slide behind the poster, taken from the poster itself. */
-export function posterTheme(ev) {
-  return POSTERS[ev?.poster]?.theme || { bg: '#1F1927', fg: '#FFFFFF', muted: '#DCD6E2' };
+/** The moving layers for this event's poster ('' if it has none). Decorative, so hidden from screen readers. */
+export function posterStage(ev) {
+  const spec = POSTERS[ev?.poster];
+  return spec ? `<div class="aposter__stage" aria-hidden="true">${spec.stage()}</div>` : '';
 }
 
-/**
- * Poster markup: category block (fallback), flat poster image, and the
- * animation stage when the poster has one. Decorative layers have empty alt.
- */
-export function animatedPoster(ev, extraClass = '') {
-  const spec = POSTERS[ev.poster];
-  const img = ev.poster
-    ? `<img class="poster-img" src="${esc(ev.poster)}" alt="Poster for ${esc(ev.title)}" data-fallback>`
-    : '';
-  return `<div class="event-media aposter ${extraClass}" ${spec ? `data-motion="${esc(ev.poster)}"` : ''}>
-      ${categoryBlock(ev)}${img}
-      ${spec ? `<div class="aposter__stage" aria-hidden="true">${spec.stage()}</div>` : ''}
-    </div>`;
+/** Pause / Play button drawn on each animated poster; initPosterMotion() shows it and sets its label. */
+export function motionToggle() {
+  return '<button type="button" class="motion-toggle" data-motion-toggle hidden></button>';
 }
 
 /**
@@ -303,5 +295,64 @@ export function setupPosterMotion(root) {
       anims.forEach((list) => list.forEach((a) => a.cancel()));
       anims.clear();
     },
+  };
+}
+
+/**
+ * Runs the animated posters inside `root` for one screen:
+ *  - a poster plays only while at least a quarter of it is on screen and
+ *    the tab is visible (no hidden work, saves battery);
+ *  - each poster's Pause / Play button pauses or plays all of them, and the
+ *    choice is remembered (KEYS.motion);
+ *  - with no saved choice, posters play unless the device asks for reduced motion.
+ * Returns a cleanup function for the screen to call when it is left.
+ */
+export function initPosterMotion(root) {
+  const motion = setupPosterMotion(root);
+  const posters = [...root.querySelectorAll('.aposter[data-motion]')];
+  if (!posters.length) return () => motion.destroy();
+
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const saved = store.get(KEYS.motion, null);
+  let playing = saved ? saved === 'on' : !reduce;
+  const visible = new Set();
+  const toggles = [...root.querySelectorAll('[data-motion-toggle]')];
+
+  const sync = () => posters.forEach((p) => (playing && visible.has(p) && !document.hidden ? motion.play(p) : motion.pause(p)));
+  const label = () => toggles.forEach((b) => {
+    b.hidden = false;
+    b.innerHTML = playing
+      ? `${icons.pause}<span class="sr-only">Pause poster animations</span>`
+      : `${icons.play}<span class="sr-only">Play poster animations</span>`;
+  });
+
+  // The button sits on top of a card link: handle the click here only.
+  const onToggle = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    playing = !playing;
+    store.set(KEYS.motion, playing ? 'on' : 'off');
+    label();
+    sync();
+  };
+  toggles.forEach((b) => b.addEventListener('click', onToggle));
+
+  const io = 'IntersectionObserver' in window
+    ? new IntersectionObserver((entries) => {
+      entries.forEach((e) => (e.isIntersecting ? visible.add(e.target) : visible.delete(e.target)));
+      sync();
+    }, { threshold: 0.25 })
+    : null;
+  if (io) posters.forEach((p) => io.observe(p));
+  else posters.forEach((p) => visible.add(p));
+
+  document.addEventListener('visibilitychange', sync);
+  label();
+  sync();
+
+  return () => {
+    io?.disconnect();
+    document.removeEventListener('visibilitychange', sync);
+    motion.destroy();
   };
 }

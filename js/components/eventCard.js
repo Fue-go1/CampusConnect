@@ -12,6 +12,7 @@
  */
 import { esc, categoryColor, formatWhen, formatDate, formatTime } from '../utils.js';
 import { icons } from './icons.js';
+import { hasMotion, posterStage, motionToggle } from './posterMotion.js';
 
 /** Coloured category block, with the category printed on it (not colour alone). */
 export function categoryBlock(ev, extraClass = '') {
@@ -25,13 +26,24 @@ export function categoryBlock(ev, extraClass = '') {
  * Media area: the poster image for featured events, otherwise the category
  * block. The block is always rendered underneath; if a poster file is
  * missing, app.js removes the broken <img> and the block shows instead.
+ *
+ * With { animate: true }, a poster that has Figma animations (posterMotion.js)
+ * is drawn in a box of the poster's exact shape with its moving layers on
+ * top, plus a Pause / Play button. Used for the large posters only; small
+ * thumbnails stay still. The screen must call initPosterMotion().
  */
-export function eventMedia(ev, extraClass = '') {
+export function eventMedia(ev, extraClass = '', { animate = false } = {}) {
   const block = categoryBlock(ev);
-  const poster = ev.poster
+  const img = ev.poster
     ? `<img class="poster-img" src="${esc(ev.poster)}" alt="Poster for ${esc(ev.title)}" loading="lazy" data-fallback>`
     : '';
-  return `<div class="event-media ${extraClass}">${block}${poster}</div>`;
+  if (animate && hasMotion(ev)) {
+    return `<div class="event-media is-animated ${extraClass}">${block}
+      <div class="aposter" data-motion="${esc(ev.poster)}">${img}${posterStage(ev)}</div>
+      ${motionToggle()}
+    </div>`;
+  }
+  return `<div class="event-media ${extraClass}">${block}${img}</div>`;
 }
 
 /** Small status badges. Each has text, not just colour. */
@@ -78,7 +90,7 @@ export function featureCard(ev, { reason = '', reasonKind = '' } = {}) {
   const where = ev.venue ? ` · ${ev.venue}` : '';
   return `
   <article class="card dcard${ev.isPast ? ' is-past' : ''}">
-    ${eventMedia(ev, 'dcard__media')}
+    ${eventMedia(ev, 'dcard__media', { animate: true })}
     <div class="dcard__body">
       ${reason ? `<p class="reason reason--${esc(reasonKind)}">${esc(reason)}</p>` : ''}
       <h3 class="dcard__title"><a class="stretched-link" href="#/event/${encodeURIComponent(ev.id)}">${esc(ev.title)}</a></h3>
@@ -86,6 +98,16 @@ export function featureCard(ev, { reason = '', reasonKind = '' } = {}) {
       <p class="dcard__foot"><span>${esc(ev.club?.name || '')}</span><span class="dcard__going">${ev.going} going</span></p>
       ${eventBadges(ev)}
     </div>
+  </article>`;
+}
+
+/** Poster card for the "Featured on campus" row on phones: the (animated) poster, title and date. */
+export function posterCard(ev) {
+  return `
+  <article class="poster-card">
+    ${eventMedia(ev, 'poster-card__media', { animate: true })}
+    <h3 class="poster-card__title"><a class="stretched-link" href="#/event/${encodeURIComponent(ev.id)}">${esc(ev.title)}</a></h3>
+    <p class="poster-card__meta">${esc(formatWhen(ev))}</p>
   </article>`;
 }
 

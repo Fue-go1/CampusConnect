@@ -20,6 +20,7 @@ import { friendsGoing } from '../recommend.js';
 import { toggleRsvp, toggleSave, toggleFollow } from '../actions.js';
 import { screenHeader } from '../components/layout.js';
 import { eventMedia, emptyState } from '../components/eventCard.js';
+import { initPosterMotion } from '../components/posterMotion.js';
 import { icons } from '../components/icons.js';
 import { toast } from '../components/toast.js';
 
@@ -114,7 +115,7 @@ export default {
       main.innerHTML = `
         <a class="dback" href="${back.href}">${icons.back}${back.label}</a>
         <div class="ddetail">
-          <div class="ddetail__poster">${eventMedia(ev, 'ddetail__media')}</div>
+          <div class="ddetail__poster">${eventMedia(ev, 'ddetail__media', { animate: true })}</div>
           <div class="ddetail__body">
             <div class="host">
               <span class="host__avatar" aria-hidden="true">${esc(initials(ev.club?.name || 'Club'))}</span>
@@ -161,7 +162,7 @@ export default {
       })}
 
       <div class="detail">
-        ${eventMedia(ev, 'detail__media')}
+        ${eventMedia(ev, 'detail__media', { animate: true })}
 
         ${updateNotice}
         ${reminderNotice}
@@ -232,7 +233,9 @@ export default {
     /* ---- Share ---- */
     main.querySelector('#share-btn').addEventListener('click', () => shareEvent(ev));
 
+    const stopMotion = initPosterMotion(main);
     return () => {
+      stopMotion();
       document.removeEventListener('keydown', closeMenu);
       document.removeEventListener('click', closeMenu);
     };

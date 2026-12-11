@@ -81,7 +81,7 @@ The demo runs the student view and the organiser view in **two tabs of the same 
 | Screen | Route | What it does |
 | --- | --- | --- |
 | Interest set-up | `#/setup` | First launch only (editable later from Profile). Interest chips, and a Monday to Friday timetable (8 AM to 6 PM) where class hours are tapped as busy. "Skip for now" shows popular events instead. |
-| Discover | `#/discover` | **Featured on campus** carousel first: one slide per featured event in the poster's own colours, with the poster's Figma animation playing (see *Featured carousel* below); **This week for you** (events in the next 7 days that match interests or followed clubs and do not clash with classes, each with a reason label, plus one *Try something new*); **All events** with search and three filters (date, category, club). |
+| Discover | `#/discover` | **Featured on campus** first: a row of the three poster events, swiped sideways, with the posters' Figma animations (see *Animated posters* below); **This week for you** (events in the next 7 days that match interests or followed clubs and do not clash with classes, each with a reason label, plus one *Try something new*); **All events** with search and three filters (date, category, club). |
 | Event detail | `#/event/:id` | Date, time, venue with Directions (Google Maps), cost, what to bring, description, number going. Large RSVP button at the bottom. Save, Share (Web Share API, falling back to copy), Add to calendar (.ics with a 1-hour reminder, or Google Calendar). Shows organiser updates. |
 | Club directory | `#/clubs` | All clubs with search and a category filter. |
 | Club profile | `#/club/:id` | Description, meeting times, how to join, upcoming events, **Follow** (followed clubs' events get "From a club you follow" and a boost). |
@@ -117,8 +117,8 @@ If the student skipped set-up, the five most popular events this week are shown 
 | Hick's law | "This week for you" is capped at 6 events. Discover has only three filters. Executives see 3 menu items. First-launch set-up hides the menu so there is one task. |
 | Consistency | One event card component everywhere; one button style per role (primary, secondary, text); the same wording ("RSVP", "Going", "Saved", "Updated"). |
 | Error prevention and recovery | Inline validation on create/edit (required fields, end after start, no past dates, start not already passed, at most 2 categories, capacity not below RSVPs). Undo in the toast after un-RSVP, unsave, unfollow and clearing the timetable. A confirm step before resetting data. Friendly empty states and a retry screen if data fails to load. |
-| Accessibility (WCAG 2.1 AA) | Text contrast at least 4.5:1; visible focus rings; semantic HTML (headings, lists, tables, fieldsets, `dl`); labels on all inputs; alt text on posters and stamps; state never shown by colour alone (ticks, "Class" text, badges with words, nav indicator bar); `prefers-reduced-motion` turns off transitions and starts the carousel and poster animations paused; the carousel has a visible Pause button (2.2.2 Pause, Stop, Hide) and inert off-screen slides; sizes in `rem` so text can be enlarged; skip link; focus moves to each new screen's heading; toasts announced via `aria-live`; arrow-key navigation in the timetable grid and the My events tabs. |
-| User control and freedom (carousel) | The featured carousel advances every 7 s only until the user touches it: any swipe, arrow or dot stops autoplay for good. It waits while the pointer or keyboard focus is inside it. Pause stops both the slideshow and the poster animations. Only the poster on screen animates, and nothing animates while the tab is hidden. |
+| Accessibility (WCAG 2.1 AA) | Text contrast at least 4.5:1; visible focus rings; semantic HTML (headings, lists, tables, fieldsets, `dl`); labels on all inputs; alt text on posters and stamps; state never shown by colour alone (ticks, "Class" text, badges with words, nav indicator bar); `prefers-reduced-motion` turns off transitions and starts the poster animations paused; every animated poster has a visible Pause / Play button (2.2.2 Pause, Stop, Hide); sizes in `rem` so text can be enlarged; skip link; focus moves to each new screen's heading; toasts announced via `aria-live`; arrow-key navigation in the timetable grid and the My events tabs. |
+| User control and freedom (animated posters) | Each animated poster has its own Pause / Play button; one press pauses all of them, and the choice is remembered on the device. Posters only move while they are on screen, nothing moves while the tab is hidden, and small list thumbnails never move. |
 | Recognition rather than recall | Reason labels explain each recommendation; the hidden-by-clash count explains what is missing. |
 
 ### PWA
@@ -128,7 +128,7 @@ If the student skipped set-up, the five most popular events this week are shown 
 - Offline banner. Saved events, My events and check-in QR codes work offline.
 - **Install app** button on Profile (Android, desktop Chrome and Edge), and a dismissible "Install: tap Share, then Add to Home Screen" banner on iPhone Safari.
 
-### Featured carousel and animated posters
+### Animated posters
 
 The three featured posters are animated in the group's Figma file, and the app plays the same animations with the Web Animations API. The durations, keyframe times and easing curves are copied from Figma:
 
@@ -136,18 +136,17 @@ The three featured posters are animated in the group's Figma file, and the app p
 - **Praise Thee** (2.25 s loop): the ten cut-out letters jiggle (small rotations and nudges), each starting at a different moment.
 - **Pixel Art Jam** (0.55 s and 3.3 s loops): the cybernetic arm fires; the mage raises the staff, runes float up and fade, and the mage blinks.
 
-**On phones and tablets the slides are "flying cards".** The poster is a card in the middle with its caption underneath. The previous card is tilted and tucked behind on the left, and the next one waits faintly on the right; tapping either brings it to the middle. The motion is a CSS scroll-driven animation (`animation-timeline: view()`) tied to the track's scroll position, so it follows the finger exactly and needs no JavaScript. Browsers without scroll-driven animations (Firefox for now) get plain sliding cards, and reduced motion switches the flying off. The PC keeps the wide banner (poster beside large text), which uses the wide screen better than a stack of cards.
+Where they move: the large posters only, which are the "Featured on campus" row on phones, the For you grid on PC, and the event page on both. Small thumbnails in lists stay still.
 
-How the poster animations work: the flat PNG stays underneath, so the poster still shows if the script or the layers fail. On top sits an 800 x 1030 layer, scaled to fit, that covers the moving parts with their background and draws them again from the files in `posters/anim/`. Frame 0 matches the flat poster pixel for pixel.
+How the animations work: the flat PNG stays underneath, so the poster still shows if the script or the layers fail. On top sits an 800 x 1030 layer, scaled to fit, that covers the moving parts with their background and draws them again from the files in `posters/anim/`. Frame 0 matches the flat poster pixel for pixel.
 
-Why a carousel suits this screen, and how it avoids the usual problems:
+Keeping the user in control:
 
-- It puts the three best posters first without pushing "This week for you" off the screen, so only one slide shows at a time.
-- The user stays in control: swipe or scroll, Previous / Next, or one dot per slide (44 px tall touch targets).
-- Autoplay runs every 7 s, but it stops for good after any manual change and waits while the pointer or keyboard focus is inside.
-- A visible Pause / Play button stops both the slideshow and the poster animations (WCAG 2.2.2). With reduced motion set on the device, everything starts paused.
-- Off-screen slides are `inert`, so Tab never lands on a hidden link. Screen readers hear "carousel" and "2 of 3, slide", and an announcement only when the user changes slide (WAI-ARIA carousel pattern).
-- Only the poster on screen animates, and nothing runs while the tab is hidden, which saves battery.
+- Every animated poster has a Pause / Play button (44 x 44 px), which meets WCAG 2.2.2 (Pause, Stop, Hide). One press pauses or plays all the posters, and the choice is remembered on the device.
+- With reduced motion set on the device, posters start paused until the user presses Play.
+- A poster only moves while it is on screen and the tab is visible, which saves battery and avoids motion the user is not looking at.
+
+*Design change:* an earlier version showed the featured events in an auto-advancing carousel. It was removed, because a carousel shows one event at a time and the motion served looks more than the user's task, which is comparing events against free time. The row shows all three posters at once.
 
 ### PC layout (Figma page "Desktop (PC)", frames D01 to D08)
 
@@ -155,7 +154,7 @@ From 1024px wide the app switches to the PC design. The phone layout is unchange
 
 - A 248px **sidebar** replaces the bottom bar: logo, the same destinations, and a mode card at the bottom that switches between Student and Club executive in one click. The sidebar icons are the SVGs exported from Figma (`icons/nav/`).
 - **D01 Set-up:** the form sits in a centred white card with the logo, "Step 1 of 1", a wide timetable (busy hours filled dark with the word "Class") and the two buttons at the bottom right. No sidebar on first launch.
-- **D02 Discover:** greeting and a search box in the header; one row of filter chips (For you, Today, This week, then categories); the featured carousel (only on For you, hidden while searching); a three-column grid of large cards for "For you"; two columns of date rows for "More this week" and "Later".
+- **D02 Discover:** greeting and a search box in the header; one row of filter chips (For you, Today, This week, then categories); a three-column grid of large cards for "For you"; two columns of date rows for "More this week" and "Later".
 - **D03 Event detail:** poster on the left; host and Follow, title, tags, three fact rows (when, where, cost and what to bring), number going, About, and the Save / Add to calendar / RSVP buttons inline.
 - **D04 Clubs:** chips and a three-column grid of club tiles, each with its own Follow button.
 - **D05 Club profile:** banner (the club's poster, or its category colour), avatar, name and Follow; About on the left and upcoming events on the right.
@@ -186,7 +185,7 @@ js/
   calendar.js         .ics file (with reminder) and Google Calendar link
   utils.js            dates, times, escaping, category colours
   components/         eventCard.js, layout.js (header, bottom nav, PC sidebar), toast.js, qr.js, icons.js,
-                      carousel.js (featured carousel), posterMotion.js (animated posters)
+                      posterMotion.js (animated posters and their Pause / Play button)
   screens/            one module per screen (setup, discover, event, clubs, club,
                       myEvents, passport, profile, create, dashboard, checkin)
 fonts/                Inter, Fraunces, Space Mono (woff2, stored locally for offline use)
@@ -235,5 +234,6 @@ Bump the service worker cache version afterwards.
 
 ## Credits and licences
 
+- Posters and pixel art: designed by the group in Figma, including the Pixel Art Jam sprites and their animation frames.
 - Fonts: [Inter](https://rsms.me/inter/), [Fraunces](https://github.com/undercasetype/Fraunces) and [Space Mono](https://github.com/googlefonts/spacemono), all under the SIL Open Font License (see `fonts/LICENSE-*.txt`).
 - QR codes: [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase, MIT licence. "QR Code" is a registered trademark of DENSO WAVE INCORPORATED.
