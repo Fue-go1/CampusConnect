@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<!--
+  CampusConnect: club and event discovery for Academic City University students.
+  Single-page app: js/app.js reads the part of the URL after # and draws the
+  matching screen into <main>. See README.md for how to run it.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>CampusConnect</title>
+  <meta name="description" content="Find clubs and events at Academic City University that fit your interests and your timetable.">
+
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#F9F6F1">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="CampusConnect">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+
+  <!-- Fonts are stored locally (fonts/) so they also work offline -->
+  <link rel="preload" href="fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/fraunces-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/styles.css">
+
+  <script type="module" src="js/app.js"></script>
+</head>
+<body data-role="student">
+  <a class="skip-link" href="#main" id="skip-link">Skip to content</a>
+
+  <!-- Status banners (filled in by js/pwa.js) -->
+  <div id="offline-banner" class="banner banner--offline" role="status" hidden></div>
+  <div id="install-hint" class="banner banner--install" hidden></div>
+
+  <!-- PC layout: left sidebar (shown from 1024 px wide; the bottom bar is used below that) -->
+  <nav id="side-nav" class="side-nav" aria-label="Main"></nav>
+
+  <main id="main" class="app-main" tabindex="-1">
+    <noscript><p class="notice notice--error">CampusConnect needs JavaScript to run. Please turn it on and reload.</p></noscript>
+  </main>
+
+  <nav id="bottom-nav" class="bottom-nav" aria-label="Main"></nav>
+
+  <!-- Toast messages are announced by screen readers (aria-live) -->
+  <div id="toast-region" class="toast-region" aria-live="polite"></div>
+</body>
+</html>

@@ -1,0 +1,18 @@
+{
+  "name": "CampusConnect",
+  "short_name": "CampusConnect",
+  "description": "Find clubs and events at Academic City University that fit your interests and your timetable.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#F9F6F1",
+  "background_color": "#F9F6F1",
+  "lang": "en",
+  "categories": ["education", "social"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "520x520", "type": "image/png", "purpose": "maskable" }
+  ]
+}
