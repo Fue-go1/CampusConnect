@@ -16,7 +16,7 @@
  * 'campusconnect-v2' (and so on) whenever you edit any file, then reload
  * twice. The activate step below deletes the old cache.
  */
-const CACHE = 'campusconnect-v15';
+const CACHE = 'campusconnect-v17';
 
 /** Files the app needs to start offline. Keep this list in sync with the project. */
 const APP_SHELL = [
