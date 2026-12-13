@@ -16,7 +16,7 @@ It is a **Progressive Web App** written in plain HTML, CSS and JavaScript (ES mo
 
 | Option | How |
 | --- | --- |
-| VS Code Live Server | Install the *Live Server* extension, right-click `index.html`, choose **Open with Live Server**. |
+| VS Code Live Server | Install the *Live Server* extension, right-click `index.html`, choose **Open with Live Server**. This project uses **http://127.0.0.1:5510** (not the default 5500) so it does not clash with another PWA installed on that origin. |
 | Python | `python -m http.server 8000`, then open <http://localhost:8000> |
 | Node | `npx serve .`, then open the address it prints |
 
@@ -136,7 +136,7 @@ The three featured posters are animated in the group's Figma file, and the app p
 - **Praise Thee** (2.25 s loop): the ten cut-out letters jiggle (small rotations and nudges), each starting at a different moment.
 - **Pixel Art Jam** (0.55 s and 3.3 s loops): the cybernetic arm fires; the mage raises the staff, runes float up and fade, and the mage blinks.
 
-Where they move: the large posters only, which are the "Featured on campus" row on phones, the For you grid on PC, and the event page on both. Small thumbnails in lists stay still.
+Where they move: the large posters only, which are the "Featured on campus" row on phones, the For you grid on PC, and the event page on both. Small thumbnails in lists stay still. Every frame that holds a poster, large or small, has the posters' own shape (800 x 1030), so the whole poster always shows, with nothing cut off and no empty bars. Events without a poster use the same shape for their category block, so cards in a list or grid line up.
 
 How the animations work: the flat PNG stays underneath, so the poster still shows if the script or the layers fail. On top sits an 800 x 1030 layer, scaled to fit, that covers the moving parts with their background and draws them again from the files in `posters/anim/`. Frame 0 matches the flat poster pixel for pixel.
 
