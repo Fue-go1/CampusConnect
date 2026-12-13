@@ -31,6 +31,18 @@ There is nothing to install and nothing to build: the files in this folder are t
 - Still stuck: DevTools (F12) > **Application** > **Service workers** > **Unregister**, then **Storage** > **Clear site data**, and reload. Tick **Update on reload** there while developing.
 - The PC layout starts at 1024px. To see the phone screens on a computer, open DevTools and press Ctrl+Shift+M (device mode).
 
+### Run it on your phone
+
+On the same Wi-Fi as your computer:
+
+```bash
+node tools/phone.mjs
+```
+
+It serves the app to your network (Live Server here only listens on `127.0.0.1`, which a phone cannot reach) and prints a QR code in the terminal. Scan it with the phone's camera. If the phone cannot connect, allow Node.js through Windows Firewall for private networks. Over plain `http` on a network address the phone's browser does not run the service worker, so offline mode and Install are off there; the deployed HTTPS site has everything.
+
+On the deployed site, the PC layout's **Profile** screen shows an **Open on your phone** QR code for the site's own address.
+
 ### Run the logic tests
 
 ```bash
@@ -87,7 +99,7 @@ The demo runs the student view and the organiser view in **two tabs of the same 
 
 | Screen | Route | What it does |
 | --- | --- | --- |
-| Interest set-up | `#/setup` | First launch only (editable later from Profile). Interest chips, and a Monday to Friday timetable (8 AM to 6 PM) where class hours are tapped as busy. "Skip for now" shows popular events instead. |
+| Interest set-up | `#/setup` | First launch only (editable later from Profile). Interest chips, and a Monday to Friday timetable (8 AM to 6 PM) where class hours are tapped as busy, or marked several at once by dragging across the grid (mouse or finger; starting on a class clears instead, Escape cancels). "Skip for now" shows popular events instead. |
 | Discover | `#/discover` | A greeting, search box and one row of filter chips (For you, Today, This week, categories); **For you** cards (events in the next 7 days that match interests or followed clubs and do not clash with classes, each with a reason label, plus one *Try something new*), each showing its whole poster, the host club and how many are going; then **More this week** and **Later** as rows with a date badge. |
 | Event detail | `#/event/:id` | Date, time, venue with Directions (Google Maps), cost, what to bring, description, number going. Large RSVP button at the bottom. Save, Share (Web Share API, falling back to copy), Add to calendar (.ics with a 1-hour reminder, or Google Calendar). Shows organiser updates. |
 | Club directory | `#/clubs` | All clubs with search and a category filter. |
@@ -124,7 +136,7 @@ If the student skipped set-up, the five most popular events this week are shown 
 | Hick's law | "This week for you" is capped at 6 events. Discover has only three filters. Executives see 3 menu items. First-launch set-up hides the menu so there is one task. |
 | Consistency | One event card component everywhere; one button style per role (primary, secondary, text); the same wording ("RSVP", "Going", "Saved", "Updated"). |
 | Error prevention and recovery | Inline validation on create/edit (required fields, end after start, no past dates, start not already passed, at most 2 categories, capacity not below RSVPs). Undo in the toast after un-RSVP, unsave, unfollow and clearing the timetable. A confirm step before resetting data. Friendly empty states and a retry screen if data fails to load. |
-| Accessibility (WCAG 2.1 AA) | Text contrast at least 4.5:1; visible focus rings; semantic HTML (headings, lists, tables, fieldsets, `dl`); labels on all inputs; alt text on posters and stamps; state never shown by colour alone (ticks, "Class" text, badges with words, nav indicator bar); `prefers-reduced-motion` turns off transitions and starts the poster animations paused; an animated poster has a visible Pause / Play button (2.2.2 Pause, Stop, Hide); sizes in `rem` so text can be enlarged; skip link; focus moves to each new screen's heading; toasts announced via `aria-live`; arrow-key navigation in the timetable grid and the My events tabs. |
+| Accessibility (WCAG 2.1 AA) | Text contrast at least 4.5:1; visible focus rings; semantic HTML (headings, lists, tables, fieldsets, `dl`); labels on all inputs; alt text on posters and stamps; state never shown by colour alone (ticks, "Class" text, badges with words, nav indicator bar); `prefers-reduced-motion` turns off transitions and starts the poster animations paused; an animated poster has a visible Pause / Play button (2.2.2 Pause, Stop, Hide); sizes in `rem` so text can be enlarged; skip link; focus moves to each new screen's heading; toasts announced via `aria-live`; arrow-key navigation in the timetable grid and the My events tabs (drag-to-select in the timetable is a shortcut; tapping or the keyboard still sets each hour). |
 | User control and freedom (animated posters) | Posters only move on the event page the student chose to open, never in the feed, and that page has a Pause / Play button. Nothing moves while the tab is hidden or the poster is scrolled away. |
 | Recognition rather than recall | Reason labels explain each recommendation; the hidden-by-clash count explains what is missing. |
 
@@ -204,6 +216,7 @@ vendor/qrcode.mjs     QR code generator, stored locally so it works offline
 tools/
   make_pixel_assets.py  regenerates the app icons and the four non-Figma stamps (pure Python)
   test-logic.mjs        logic tests (node tools/test-logic.mjs)
+  phone.mjs             serve the app over Wi-Fi with a QR code for a phone (node tools/phone.mjs)
 ```
 
 ### Replacing placeholder art

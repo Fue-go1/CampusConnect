@@ -5,15 +5,44 @@
  * - Executive's club (default ACity Tech Society).
  * - Interests, timetable and followed clubs (students).
  * - Install the app, and reset the demo data.
+ * - PC only: a QR code to open the app on a phone.
  */
 import * as store from '../store.js';
 import { KEYS } from '../store.js';
 import { getClubs, getClub } from '../data.js';
-import { esc } from '../utils.js';
+import { esc, isDesktop } from '../utils.js';
 import { screenHeader } from '../components/layout.js';
 import { icons } from '../components/icons.js';
 import { toast } from '../components/toast.js';
+import { qrSvg } from '../components/qr.js';
 import { canPromptInstall, promptInstall, onInstallAvailabilityChange, isIOS, isStandalone } from '../pwa.js';
+
+/** Addresses that only work on this computer, so a phone cannot open them. */
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+
+/**
+ * "Open on your phone" (PC only): a QR code of the address the app is
+ * running from (the deployed site, or the Wi-Fi address from
+ * tools/phone.mjs). On localhost it explains how to get a phone address
+ * instead, as a code for 127.0.0.1 would not open on a phone.
+ */
+function phoneSection() {
+  const url = `${location.origin}${location.pathname}`;
+  const body = LOCAL_HOSTS.has(location.hostname)
+    ? `<p class="hint">${icons.info}<span>This address (<span class="mono">${esc(location.host)}</span>) only works on this computer.
+        To try the app on a phone on the same Wi-Fi, run <code>node tools/phone.mjs</code> in the project folder and scan the code it shows,
+        or open the deployed site and scan the code here.</span></p>`
+    : `<div class="qr-panel phone-qr">
+        ${qrSvg(url, 'QR code to open CampusConnect on your phone')}
+        <p class="hint">Scan with your phone's camera to open this app there.</p>
+        <p class="mono phone-qr__url">${esc(url)}</p>
+      </div>`;
+  return `
+      <section class="section" aria-labelledby="phone-title">
+        <h2 class="section-title" id="phone-title">Open on your phone</h2>
+        ${body}
+      </section>`;
+}
 
 export default {
   title: 'Profile',
@@ -76,7 +105,9 @@ export default {
         <div id="install-area"></div>
         <button type="button" class="btn btn--danger-text btn--block" id="reset">Reset demo data</button>
         <p class="hint">Clears RSVPs, saved events, follows, stamps, interests and organiser changes on this device.</p>
-      </section>`;
+      </section>
+
+      ${isDesktop() ? phoneSection() : ''}`;
 
     /* ---- role switch ---- */
     main.querySelectorAll('input[name="role"]').forEach((radio) => radio.addEventListener('change', () => {

@@ -509,6 +509,12 @@ input:hover, select:hover, textarea:hover { border-color: var(--ink-2); }
 .timetable thead th:first-child, .timetable tbody th { width: 44px; text-align: left; padding: 0; }
 .timetable tbody th { font-family: var(--font-body); font-weight: 500; text-transform: none; white-space: nowrap; }
 .timetable td { padding: 0; }
+/* Drag to select: no text selection while dragging, and a drag that starts
+   on a slot marks hours instead of scrolling (the page still scrolls from
+   the hour labels and the rest of the screen). */
+.timetable { -webkit-user-select: none; user-select: none; }
+.timetable .slot { touch-action: none; }
+.timetable.is-dragging .slot { cursor: cell; }
 .slot {
   display: block; width: 100%; height: 34px; min-height: 34px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface);
   font-size: 10px; font-weight: 600; color: #fff; padding: 0;
@@ -579,6 +585,9 @@ input:hover, select:hover, textarea:hover { border-color: var(--ink-2); }
 .qr-box__panel { display: grid; justify-items: center; gap: var(--space-2); padding: var(--space-3); background: var(--bg); border-radius: var(--radius-sm); }
 .qr-panel { display: grid; justify-items: center; gap: var(--space-3); padding: var(--space-5); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); text-align: center; }
 .qr-panel .qr { max-width: 15rem; }
+.phone-qr { justify-items: start; text-align: left; }
+.phone-qr .qr { max-width: 11rem; }
+.phone-qr__url { font-size: var(--fs-xs); color: var(--muted); word-break: break-all; margin: 0; }
 .checked-in { display: flex; gap: var(--space-2); align-items: center; color: var(--success); font-weight: 600; font-size: var(--fs-sm); }
 .checked-in span { color: var(--ink); font-weight: 500; }
 
