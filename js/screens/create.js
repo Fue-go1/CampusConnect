@@ -13,6 +13,9 @@
  * - "Save draft" keeps an unfinished new event for this club on this device
  *   and fills the form with it next time (with Undo-style "Discard").
  *
+ * Phone (Figma 08): back arrow, "New event" with the club underneath, the
+ * fields, the live preview card, and Save draft / Publish in a bar fixed to
+ * the bottom of the screen (the bottom navigation is hidden here).
  * On a PC (Figma D08) Save draft and Publish sit in the header, the form is
  * a white card and the live preview is a column on the right. The page has
  * both sets of buttons and CSS shows the right one, so resizing the window
@@ -89,11 +92,11 @@ export function validate(v, { minCapacity = 0, today = todayISO(), nowTime = now
 function field({ name, label, type = 'text', value = '', hint = '', required = true, attrs = '' }) {
   return `
   <div class="field" data-field="${name}">
-    <label class="label" for="f-${name}">${esc(label)}${required ? '' : ' <span class="optional">(optional)</span>'}</label>
+    <label class="label" for="f-${name}">${esc(label)}${required ? '<span class="req" aria-hidden="true"> *</span>' : ' <span class="optional">(optional)</span>'}</label>
     ${hint ? `<p class="hint" id="f-${name}-hint">${esc(hint)}</p>` : ''}
     ${type === 'textarea'
-      ? `<textarea id="f-${name}" name="${name}" rows="4" ${attrs} aria-describedby="${hint ? `f-${name}-hint ` : ''}f-${name}-error">${esc(value)}</textarea>`
-      : `<input id="f-${name}" name="${name}" type="${type}" value="${esc(value)}" ${attrs} aria-describedby="${hint ? `f-${name}-hint ` : ''}f-${name}-error">`}
+      ? `<textarea id="f-${name}" name="${name}" rows="4" ${attrs}${required ? ' aria-required="true"' : ''} aria-describedby="${hint ? `f-${name}-hint ` : ''}f-${name}-error">${esc(value)}</textarea>`
+      : `<input id="f-${name}" name="${name}" type="${type}" value="${esc(value)}" ${attrs}${required ? ' aria-required="true"' : ''} aria-describedby="${hint ? `f-${name}-hint ` : ''}f-${name}-error">`}
     <p class="field-error" id="f-${name}-error" hidden></p>
   </div>`;
 }
@@ -120,16 +123,15 @@ export default {
     const blank = { title: '', date: '', start: '', end: '', venue: '', cost: 'Free', bring: '', description: '', tags: [], capacity: 30 };
     const v0 = current || (draft ? { ...blank, ...draft, capacity: Number.isNaN(draft.capacity) || draft.capacity == null ? '' : draft.capacity } : blank);
     const tbc0 = editing ? !current.start : Boolean(draft?.tbc);
-    const submitLabel = editing ? 'Save and send update' : 'Publish event';
 
     main.innerHTML = `
       <div class="create-head">
         ${screenHeader({
           title: editing ? 'Edit event' : 'New event',
           eyebrow: club ? club.name : '',
-          back: editing ? '#/dashboard' : '',
+          back: '#/dashboard',
         })}
-        <p class="create-head__sub">${esc(club ? `${club.name} · Club executive` : 'Club executive')}</p>
+        <p class="create-head__sub">${esc(club ? `${club.name} · Executive` : 'Club executive')}</p>
         <div class="create-head__actions desk-only">
           ${editing ? '<a class="btn btn--secondary" href="#/dashboard">Cancel</a>' : '<button type="button" class="btn btn--secondary" data-save-draft>Save draft</button>'}
           <button type="submit" form="event-form" class="btn btn--primary">${editing ? 'Save and send update' : 'Publish'}</button>
@@ -150,6 +152,16 @@ export default {
           <label class="check"><input type="checkbox" name="tbc" id="f-tbc" ${tbc0 ? 'checked' : ''}> Time to be confirmed</label>
 
           ${field({ name: 'venue', label: 'Venue', value: v0.venue, hint: 'Room or building, e.g. Room 203', attrs: 'maxlength="80"' })}
+
+          <fieldset class="field" data-field="tags" aria-describedby="f-tags-hint f-tags-error">
+            <legend class="label">Category (pick up to 2)<span class="req" aria-hidden="true"> *</span></legend>
+            <p class="hint" id="f-tags-hint">Pick 1 or 2. Students who chose these interests will see the event.</p>
+            <div class="chips">
+              ${CATEGORIES.map((c) => `<label class="chip chip--check"><input type="checkbox" name="tags" value="${esc(c)}" ${v0.tags.includes(c) ? 'checked' : ''}><span><span class="chip__tick" aria-hidden="true">✓</span>${esc(c)}</span></label>`).join('')}
+            </div>
+            <p class="field-error" id="f-tags-error" hidden></p>
+          </fieldset>
+
           <div class="field-row">
             ${field({ name: 'cost', label: 'Cost', value: v0.cost, required: false, attrs: 'maxlength="40" placeholder="Free"' })}
             ${field({ name: 'capacity', label: 'Capacity', type: 'number', value: v0.capacity ?? '', attrs: 'min="1" max="5000" step="1" inputmode="numeric"' })}
@@ -158,26 +170,16 @@ export default {
           ${field({ name: 'description', label: 'Description', type: 'textarea', value: v0.description, hint: 'What will happen, and who is it for?', attrs: 'maxlength="500"' })}
           <p class="char-count hint" id="desc-count" aria-live="polite"></p>
 
-          <fieldset class="field" data-field="tags" aria-describedby="f-tags-hint f-tags-error">
-            <legend class="label">Categories</legend>
-            <p class="hint" id="f-tags-hint">Pick 1 or 2. Students who chose these interests will see the event.</p>
-            <div class="chips">
-              ${CATEGORIES.map((c) => `<label class="chip chip--check"><input type="checkbox" name="tags" value="${esc(c)}" ${v0.tags.includes(c) ? 'checked' : ''}><span><span class="chip__tick" aria-hidden="true">✓</span>${esc(c)}</span></label>`).join('')}
-            </div>
-            <p class="field-error" id="f-tags-error" hidden></p>
-          </fieldset>
-
           ${editing ? field({ name: 'message', label: 'Message to attendees', type: 'textarea', required: false, hint: 'Optional. Shown with the update, e.g. “The lab is being cleaned, so we moved.”', attrs: 'maxlength="200"' }) : ''}
 
-          <div class="action-bar mobile-only">
-            <button type="submit" class="btn btn--primary btn--block btn--lg">${submitLabel}</button>
-            ${editing ? '<a class="btn btn--text btn--block" href="#/dashboard">Cancel</a>' : '<button type="button" class="btn btn--text btn--block" data-save-draft>Save draft</button>'}
+          <div class="sticky-cta create-bar mobile-only">
+            ${editing ? '<a class="btn btn--secondary" href="#/dashboard">Cancel</a>' : '<button type="button" class="btn btn--secondary" data-save-draft>Save draft</button>'}
+            <button type="submit" class="btn btn--primary">${editing ? 'Send update' : 'Publish'}</button>
           </div>
         </form>
 
         <aside class="preview" aria-labelledby="preview-title">
           <h2 class="section-title" id="preview-title">Live preview<span class="preview__sub"> · What students see</span></h2>
-          <p class="hint mobile-only">This is how students will see your event.</p>
           <div id="preview-card"></div>
           <p class="hint desk-only">The preview updates as you type, so you can check the event before publishing.</p>
           <details class="preview-detail">
@@ -215,10 +217,8 @@ export default {
         capacity: v.capacity || null,
       };
       const reason = { reason: v.tags[0] ? `Because you picked ${v.tags[0]}` : '', reasonKind: 'interest' };
-      // Phone: the list card. PC: the big Discover card (Figma D08). CSS shows one.
-      main.querySelector('#preview-card').innerHTML = `
-        <div class="mobile-only">${eventCard(ev, { href: '#/create', ...reason })}</div>
-        <div class="desk-only">${featureCard(ev, reason)}</div>`
+      // The Discover card, as on Figma 08 and D08.
+      main.querySelector('#preview-card').innerHTML = featureCard(ev, reason)
         .replace(/<a class="stretched-link" href="[^"]*"/g, '<a class="stretched-link" tabindex="-1" aria-disabled="true"');
       main.querySelector('#preview-detail').innerHTML = `
         ${eventMedia(ev, 'detail__media detail__media--small')}

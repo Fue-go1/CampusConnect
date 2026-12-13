@@ -11,7 +11,7 @@
  * Fitts's law) while keeping a single, clearly named link for screen readers.
  */
 import { esc, categoryColor, formatWhen, formatDate, formatTime } from '../utils.js';
-import { icons } from './icons.js';
+import { icons, figIcon } from './icons.js';
 import { hasMotion, posterStage, motionToggle } from './posterMotion.js';
 
 /** Coloured category block, with the category printed on it (not colour alone). */
@@ -39,13 +39,24 @@ export function eventMedia(ev, extraClass = '', { animate = false, detail = fals
   const img = ev.poster
     ? `<img class="poster-img" src="${esc(ev.poster)}" alt="Poster for ${esc(ev.title)}" loading="lazy" data-fallback>`
     : '';
+  const shift = posterShift(ev);
   if (animate && hasMotion(ev, { detail })) {
-    return `<div class="event-media is-animated ${extraClass}">${block}
+    return `<div class="event-media is-animated ${extraClass}"${shift}>${block}
       <div class="aposter" data-motion="${esc(ev.poster)}">${img}${posterStage(ev)}</div>
       ${motionToggle()}
     </div>`;
   }
-  return `<div class="event-media ${extraClass}">${block}${img}</div>`;
+  return `<div class="event-media ${extraClass}"${shift}>${block}${img}</div>`;
+}
+
+/**
+ * Where a poster is cropped in short media boxes (cards, event and club
+ * banners): `posterShift` in sample-data.json moves the poster up by that
+ * percentage of its height, matching the crops in the Figma phone screens.
+ */
+export function posterShift(ev) {
+  const n = Number(ev.posterShift);
+  return n > 0 ? ` style="--poster-shift:${n}%"` : '';
 }
 
 /** Small status badges. Each has text, not just colour. */
@@ -103,16 +114,6 @@ export function featureCard(ev, { reason = '', reasonKind = '' } = {}) {
   </article>`;
 }
 
-/** Poster card for the "Featured on campus" row on phones: the (animated) poster, title and date. */
-export function posterCard(ev) {
-  return `
-  <article class="poster-card">
-    ${eventMedia(ev, 'poster-card__media', { animate: true })}
-    <h3 class="poster-card__title"><a class="stretched-link" href="#/event/${encodeURIComponent(ev.id)}">${esc(ev.title)}</a></h3>
-    <p class="poster-card__meta">${esc(formatWhen(ev))}</p>
-  </article>`;
-}
-
 /** Compact row with a date badge (Figma D02 "More this week"). */
 export function dateRow(ev, badge) {
   return `
@@ -130,13 +131,23 @@ export function dateRow(ev, badge) {
 export function linkRow(ev, meta) {
   return `
   <article class="card lrow">
-    ${ev.poster ? `<img class="lrow__thumb" src="${esc(ev.poster)}" alt="" loading="lazy" data-fallback>` : ''}
+    ${posterThumb(ev, 'lrow__thumb')}
     <div class="lrow__text">
       <h3 class="lrow__title"><a class="stretched-link" href="#/event/${encodeURIComponent(ev.id)}">${esc(ev.title)}</a></h3>
       <p class="lrow__meta">${esc(meta)}</p>
     </div>
-    <span class="lrow__chev" aria-hidden="true">${icons.chevronRight}</span>
+    <span class="lrow__chev">${figIcon('chevron')}</span>
   </article>`;
+}
+
+/**
+ * Small square poster thumbnail (club profile, My events). Figma zooms the
+ * poster in so its title fills the square; the category colour shows if the
+ * poster file is missing.
+ */
+export function posterThumb(ev, extraClass = '') {
+  const cat = ev.category || (ev.tags && ev.tags[0]) || 'Arts';
+  return `<span class="pthumb ${extraClass}" style="--cat:${categoryColor(cat)}" aria-hidden="true">${ev.poster ? `<img src="${esc(ev.poster)}" alt="" loading="lazy" data-fallback>` : ''}</span>`;
 }
 
 /** Friendly empty state with an optional call to action. */

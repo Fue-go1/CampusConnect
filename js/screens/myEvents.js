@@ -7,18 +7,20 @@
  *    student's id. The organiser scans it at the door (simulated in the demo).
  *  - Works offline: everything here comes from data cached on the phone.
  *
- * On a PC (Figma D06) the tabs become a segmented control beside the title,
- * the next event starting soon gets a banner at the top, and each row shows
- * its check-in code on the right (open for events in the next 24 hours,
- * behind a button for later ones).
+ * Both layouts (Figma 06 and D06) have a segmented control for the tabs and
+ * a banner at the top for the next event starting within 24 hours.
+ *  - Phone: each event is a card with a poster thumbnail. An event starting
+ *    within 24 hours shows its check-in QR code inside the card; later ones
+ *    are a compact row with a chevron (the code appears on the day).
+ *  - PC: each row shows its check-in code on the right (open for events in
+ *    the next 24 hours, behind a button for later ones).
  */
 import * as store from '../store.js';
 import { KEYS } from '../store.js';
 import { getEvents, updateText } from '../data.js';
-import { esc, eventStart, relativeTime, now, plural, isDesktop, formatWhen } from '../utils.js';
-import { screenHeader } from '../components/layout.js';
-import { eventCard, emptyState, eventMedia, eventBadges } from '../components/eventCard.js';
-import { icons } from '../components/icons.js';
+import { esc, eventStart, relativeTime, now, plural, isDesktop, formatWhen, friendlyDate, formatTime } from '../utils.js';
+import { emptyState, eventMedia, eventBadges, posterThumb } from '../components/eventCard.js';
+import { icons, figIcon } from '../components/icons.js';
 import { qrSvg } from '../components/qr.js';
 import { toast } from '../components/toast.js';
 
@@ -30,31 +32,41 @@ export function checkinPayload(eventId, studentId) {
   return `CAMPUSCONNECT:CHECKIN:${eventId}:${studentId}`;
 }
 
-/** Reminder banner for events starting in the next 24 hours. */
-function reminder(ev) {
-  if (!ev.start) return '';
-  const start = eventStart(ev);
-  const diff = start - now();
-  if (diff <= 0 || diff > DAY_MS) return '';
-  return `<div class="notice notice--reminder card-extra">${icons.bell}<p><strong>Starts ${relativeTime(start)}</strong> at ${esc(ev.venue)}.</p></div>`;
+/* ---------------------------------------------------------- phone cards */
+
+/**
+ * Phone card (Figma 06 "Going / ..."): thumbnail, title and "Today · 4:30 PM
+ * · Venue". `code` adds the check-in QR under a divider; without it the card
+ * is a compact row with a chevron. `extra` goes at the bottom (buttons).
+ */
+function phoneCard(ev, { code = '', extra = '' } = {}) {
+  const when = `${friendlyDate(ev.date)} · ${ev.start ? formatTime(ev.start) : (ev.timeNote || 'Time to be confirmed')}`;
+  return `
+  <article class="card mcard${ev.isPast ? ' is-past' : ''}">
+    <div class="mcard__row">
+      ${posterThumb(ev, 'mcard__thumb')}
+      <div class="mcard__text">
+        <h3 class="mcard__title"><a class="stretched-link" href="#/event/${encodeURIComponent(ev.id)}">${esc(ev.title)}</a></h3>
+        <p class="mcard__meta">${esc(when)} · ${esc(ev.venue)}</p>
+      </div>
+      ${code ? '' : `<span class="mcard__chev">${figIcon('chevron')}</span>`}
+    </div>
+    ${ev.update ? `<div class="notice notice--update card-extra">${icons.alert}<p>${esc(updateText(ev))}</p></div>` : ''}
+    ${code ? `<div class="mcard__code card-extra">${code}</div>` : ''}
+    ${extra}
+  </article>`;
 }
 
-function goingExtras(ev, studentId, checkins) {
-  const parts = [reminder(ev)];
-  if (ev.update) parts.push(`<div class="notice notice--update card-extra">${icons.alert}<p>${esc(updateText(ev))}</p></div>`);
+/** Bottom part of a phone "Going" card: the check-in code (events within 24 hours) or the checked-in note. */
+function phoneCheckin(ev, studentId, checkins) {
   if (checkins[ev.id]) {
-    parts.push(`<p class="checked-in card-extra">${icons.check}<span>Checked in. Stamp added to your <a href="#/passport">passport</a>.</span></p>`);
-  } else if (!ev.isPast) {
-    parts.push(`
-      <details class="qr-box card-extra">
-        <summary>${icons.qr}<span>Show check-in code</span></summary>
-        <div class="qr-box__panel">
-          ${qrSvg(checkinPayload(ev.id, studentId), `Check-in code for ${ev.title}`)}
-          <p class="hint">Show this at the door. Student ID: <span class="mono">${esc(studentId)}</span></p>
-        </div>
-      </details>`);
+    return `<p class="checked-in">${icons.check}<span>Checked in. Stamp added to your <a href="#/passport">passport</a>.</span></p>`;
   }
-  return parts.join('');
+  if (ev.isPast || !startsSoon(ev)) return '';
+  return `${qrSvg(checkinPayload(ev.id, studentId), `Check-in code for ${ev.title}`)}
+    <div><p class="mcard__code-label">Check-in code</p>
+      <p class="mcard__code-text">Show this at the door to check in and collect your passport stamp.</p>
+      <p class="mcard__code-id">Student ID: <span class="mono">${esc(studentId)}</span></p></div>`;
 }
 
 /* ------------------------------------------------------------ PC layout */
@@ -112,8 +124,8 @@ export default {
     const unsaveBtn = (ev) => `<button type="button" class="btn ${desktop ? 'btn--secondary' : 'btn--text btn--small'} card-extra" data-unsave="${esc(ev.id)}">${icons.close}Remove from saved<span class="sr-only">: ${esc(ev.title)}</span></button>`;
     const goingItem = (ev) => (desktop
       ? deskRow(ev, deskCheckin(ev, profile.studentId, checkins))
-      : eventCard(ev, { headingLevel: 3, extra: goingExtras(ev, profile.studentId, checkins) }));
-    const listClass = desktop ? 'mrows' : 'card-list';
+      : phoneCard(ev, { code: phoneCheckin(ev, profile.studentId, checkins) }));
+    const listClass = desktop ? 'mrows' : 'mcards';
 
     const goingPanel = going.length
       ? `<ul class="${listClass}" role="list">${upcomingGoing.map((ev) => `<li>${goingItem(ev)}</li>`).join('')}</ul>
@@ -123,32 +135,30 @@ export default {
       : emptyState({ title: 'No events yet', text: 'When you RSVP to an event it appears here with your check-in code.', actionLabel: 'Find events', actionHref: '#/discover' });
 
     const savedPanel = saved.length
-      ? `<ul class="${listClass}" role="list">${saved.map((ev) => `<li>${desktop ? deskRow(ev, unsaveBtn(ev)) : eventCard(ev, { extra: unsaveBtn(ev) })}</li>`).join('')}</ul>`
+      ? `<ul class="${listClass}" role="list">${saved.map((ev) => `<li>${desktop ? deskRow(ev, unsaveBtn(ev)) : phoneCard(ev, { extra: unsaveBtn(ev) })}</li>`).join('')}</ul>`
       : emptyState({ title: 'Nothing saved', text: 'Tap the bookmark on any event to keep it here for later.', actionLabel: 'Find events', actionHref: '#/discover', icon: icons.bookmark });
 
     const tabList = `
-      <div class="tabs${desktop ? ' tabs--seg' : ''}" role="tablist" aria-label="My events">
+      <div class="tabs tabs--seg" role="tablist" aria-label="My events">
         <button type="button" role="tab" id="tab-going" aria-controls="panel-going" aria-selected="${activeTab === 'going'}" tabindex="${activeTab === 'going' ? 0 : -1}">
           Going <span class="count">${upcomingGoing.length}</span></button>
         <button type="button" role="tab" id="tab-saved" aria-controls="panel-saved" aria-selected="${activeTab === 'saved'}" tabindex="${activeTab === 'saved' ? 0 : -1}">
           Saved <span class="count">${saved.length}</span></button>
       </div>`;
 
-    // PC: one banner at the top for the next event starting within 24 hours.
-    const next = desktop && upcomingGoing.find(startsSoon);
+    // One banner at the top for the next event starting within 24 hours.
+    const next = upcomingGoing.find(startsSoon);
     const banner = next ? `
       <a class="soon-banner" href="#/event/${encodeURIComponent(next.id)}">
-        <span class="soon-banner__icon" aria-hidden="true">${icons.bell}</span>
+        <span class="soon-banner__icon" aria-hidden="true">${desktop ? icons.bell : figIcon('bell')}</span>
         <span><strong>Starts ${esc(relativeTime(eventStart(next)))}</strong><span>${esc(next.title)} · ${esc(next.venue)}</span></span>
       </a>` : '';
 
     main.innerHTML = `
-      ${desktop
-        ? `<header class="dhead"><div class="dhead__text"><h1 class="screen-title" tabindex="-1">My events</h1></div>${tabList}</header>`
-        : `${screenHeader({ title: 'My events' })}${tabList}`}
+      <header class="dhead"><div class="dhead__text"><h1 class="screen-title" tabindex="-1">My events</h1></div>${tabList}</header>
       <div role="tabpanel" id="panel-going" aria-labelledby="tab-going" ${activeTab === 'going' ? '' : 'hidden'}>
         ${banner}
-        ${upcomingGoing.length ? `<p class="hint">${plural(upcomingGoing.length, 'event')} coming up.${navigator.onLine ? '' : ' Available offline.'}</p>` : ''}
+        ${upcomingGoing.length ? `<p class="hint${navigator.onLine ? ' sr-only' : ''}">${plural(upcomingGoing.length, 'event')} coming up.${navigator.onLine ? '' : ' Available offline.'}</p>` : ''}
         ${goingPanel}
       </div>
       <div role="tabpanel" id="panel-saved" aria-labelledby="tab-saved" ${activeTab === 'saved' ? '' : 'hidden'}>

@@ -16,7 +16,7 @@
  * 'campusconnect-v2' (and so on) whenever you edit any file, then reload
  * twice. The activate step below deletes the old cache.
  */
-const CACHE = 'campusconnect-v8';
+const CACHE = 'campusconnect-v9';
 
 /** Files the app needs to start offline. Keep this list in sync with the project. */
 const APP_SHELL = [
@@ -71,6 +71,17 @@ const APP_SHELL = [
   'icons/nav/profile.svg',
   'icons/nav/dashboard.svg',
   'icons/nav/create.svg',
+  'icons/ui/back.svg',
+  'icons/ui/share.svg',
+  'icons/ui/calendar.svg',
+  'icons/ui/pin.svg',
+  'icons/ui/ticket.svg',
+  'icons/ui/bookmark.svg',
+  'icons/ui/search.svg',
+  'icons/ui/chevron.svg',
+  'icons/ui/clock.svg',
+  'icons/ui/join.svg',
+  'icons/ui/bell.svg',
   'posters/open-mic-night.png',
   'posters/praise-thee.png',
   'posters/pixel-art-jam.png',

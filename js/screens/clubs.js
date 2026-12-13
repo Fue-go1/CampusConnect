@@ -1,89 +1,46 @@
 /**
  * clubs.js — Screen 04: Club directory
- * All clubs with search and one category filter. Each card shows the
- * category (text, not just colour), size, meeting time and whether the
- * student follows the club.
- *
- * On a PC (Figma D04) the clubs are shown as a three-column grid of tiles
- * with category chips above and a Follow button on each tile.
+ * All clubs with search and category chips. Same header on phone and PC.
+ *  - Phone (Figma 04): one compact row per club with an initials avatar,
+ *    "Category · meeting time", and "Following" or a chevron on the right.
+ *  - PC (Figma D04): a three-column grid of tiles with a Follow button on
+ *    each tile.
  */
 import * as store from '../store.js';
 import { getClubs, getEvents } from '../data.js';
-import { CATEGORIES, esc, categoryColor, plural, isDesktop, initials } from '../utils.js';
+import { CATEGORIES, esc, plural, isDesktop, initials } from '../utils.js';
 import { toggleFollow } from '../actions.js';
-import { screenHeader } from '../components/layout.js';
 import { emptyState } from '../components/eventCard.js';
-import { icons } from '../components/icons.js';
+import { icons, figIcon } from '../components/icons.js';
 
 const filters = { query: '', category: '' };
 
-export function clubCard(club, upcomingCount) {
+/** Meeting day and time without the room ("Tuesdays, 4 PM · Design Studio" -> "Tuesdays, 4 PM"). */
+export function meetsWhen(club) {
+  return String(club.meets || '').split(' · ')[0];
+}
+
+/** Phone row (Figma 04 "Club row"). */
+function clubRow(club, index) {
   const following = store.isFollowing(club.id);
   return `
-  <article class="card club-card">
-    <div class="club-card__avatar" style="--cat:${categoryColor(club.category)}" aria-hidden="true">${esc(club.name.replace(/^(The|ACity)\s+/i, '').charAt(0))}</div>
-    <div class="club-card__body">
-      <h2 class="club-card__title"><a class="stretched-link" href="#/club/${esc(club.id)}">${esc(club.name)}</a></h2>
-      <p class="club-card__meta"><span class="tag">${esc(club.category)}</span>
-        ${club.members ? `<span>${club.members} members</span>` : '<span>University department</span>'}</p>
-      <p class="meta">${icons.clock}<span>${esc(club.meets)}</span></p>
-      <div class="badges">
-        ${following ? `<span class="badge badge--going">${icons.check}Following</span>` : ''}
-        ${upcomingCount ? `<span class="badge">${plural(upcomingCount, 'upcoming event')}</span>` : ''}
-      </div>
+  <article class="card crow">
+    ${clubAvatar(club, index)}
+    <div class="crow__text">
+      <h2 class="crow__title"><a class="stretched-link" href="#/club/${esc(club.id)}">${esc(club.name)}</a></h2>
+      <p class="crow__meta">${esc(club.category)} · ${esc(meetsWhen(club))}</p>
     </div>
+    ${following ? '<span class="crow__following">Following</span>' : `<span class="crow__chev">${figIcon('chevron')}</span>`}
   </article>`;
 }
 
 export default {
   title: 'Clubs',
   roles: ['student'],
-
-  render(main) {
-    if (isDesktop()) return renderDesktop(main);
-    const clubs = getClubs();
-    const events = getEvents().filter((e) => !e.isPast);
-    const upcoming = (id) => events.filter((e) => e.clubId === id).length;
-    const usedCategories = CATEGORIES.filter((c) => clubs.some((club) => club.category === c));
-
-    main.innerHTML = `
-      ${screenHeader({ title: 'Clubs', eyebrow: `${clubs.length} clubs and groups` })}
-      <div class="search">
-        <label for="club-search" class="sr-only">Search clubs</label>
-        ${icons.search}
-        <input id="club-search" type="search" placeholder="Search clubs" value="${esc(filters.query)}" autocomplete="off">
-      </div>
-      <div class="filter-row">
-        <label class="select-wrap"><span class="sr-only">Category</span>
-          <select id="club-category">
-            <option value="">All categories</option>
-            ${usedCategories.map((c) => `<option value="${esc(c)}" ${filters.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
-          </select></label>
-      </div>
-      <p class="result-count" id="club-count" role="status"></p>
-      <div id="club-list"></div>`;
-
-    const list = main.querySelector('#club-list');
-    const count = main.querySelector('#club-count');
-
-    const draw = () => {
-      const q = filters.query.trim().toLowerCase();
-      const results = clubs.filter((c) =>
-        (!filters.category || c.category === filters.category) &&
-        (!q || `${c.name} ${c.description} ${c.category}`.toLowerCase().includes(q)));
-      count.textContent = plural(results.length, 'club');
-      list.innerHTML = results.length
-        ? `<ul class="card-list" role="list">${results.map((c) => `<li>${clubCard(c, upcoming(c.id))}</li>`).join('')}</ul>`
-        : emptyState({ title: 'No clubs found', text: 'Try another word or choose “All categories”.', icon: icons.search });
-    };
-    draw();
-
-    main.querySelector('#club-search').addEventListener('input', (e) => { filters.query = e.target.value; draw(); });
-    main.querySelector('#club-category').addEventListener('change', (e) => { filters.category = e.target.value; draw(); });
-  },
+  render: (main) => renderClubs(main),
 };
 
-/* ------------------------------------------------------------ PC layout */
+/* ------------------------------------------------------------ PC tiles */
 
 /** Avatar colour styles from Figma D04, used in turn so neighbours differ. */
 const AVATAR_STYLES = ['accent', 'ink', 'soft'];
@@ -112,7 +69,8 @@ function clubTile(club, index, upcomingCount) {
   </article>`;
 }
 
-function renderDesktop(main) {
+function renderClubs(main) {
+  const desktop = isDesktop();
   const clubs = getClubs();
   const events = getEvents().filter((e) => !e.isPast);
   const upcoming = (id) => events.filter((e) => e.clubId === id).length;
@@ -123,7 +81,7 @@ function renderDesktop(main) {
       <div class="dhead__text"><h1 class="screen-title" tabindex="-1">Clubs</h1></div>
       <div class="search dsearch">
         <label for="club-search" class="sr-only">Search clubs</label>
-        ${icons.search}
+        ${figIcon('search')}
         <input id="club-search" type="search" placeholder="Search clubs" value="${esc(filters.query)}" autocomplete="off">
       </div>
     </header>
@@ -143,7 +101,9 @@ function renderDesktop(main) {
     count.textContent = plural(results.length, 'club');
     main.querySelectorAll('[data-cat]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cat === filters.category)));
     list.innerHTML = results.length
-      ? `<ul class="cgrid" role="list">${results.map((c) => `<li>${clubTile(c, clubs.indexOf(c), upcoming(c.id))}</li>`).join('')}</ul>`
+      ? (desktop
+        ? `<ul class="cgrid" role="list">${results.map((c) => `<li>${clubTile(c, clubs.indexOf(c), upcoming(c.id))}</li>`).join('')}</ul>`
+        : `<ul class="crows" role="list">${results.map((c) => `<li>${clubRow(c, clubs.indexOf(c))}</li>`).join('')}</ul>`)
       : emptyState({ title: 'No clubs found', text: 'Try another word or choose “All”.', icon: icons.search });
   };
   draw();

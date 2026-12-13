@@ -5,6 +5,9 @@
  * interests decide what is relevant, the timetable hides events that clash.
  * "Skip" is always available; skipping shows popular events instead.
  *
+ * Phone (Figma 01): "Step 1 of 1", the interest chips, the timetable with
+ * busy hours filled dark, and "Show my events" / "Skip for now" at the
+ * bottom of the screen.
  * On a PC (Figma D01) the same form sits in a centred white card, with the
  * logo on top and the two buttons side by side at the bottom right.
  */
@@ -31,15 +34,15 @@ export default {
       ${desktop && firstTime ? `<p class="setup-card__logo">${logo()}</p>` : ''}
       ${screenHeader({
         title: firstTime ? 'What are you into?' : 'Interests and timetable',
-        eyebrow: firstTime ? (desktop ? 'Step 1 of 1' : 'Welcome to CampusConnect') : '',
+        eyebrow: firstTime ? 'Step 1 of 1' : '',
         back: firstTime ? '' : '#/profile',
       })}
       <form class="stack" id="setup-form" novalidate>
         <p class="lead">Tell us what you like so we can show you events worth your time. You can change this later.</p>
 
         <fieldset class="field">
-          <legend class="section-title">Pick your interests</legend>
-          <p class="hint" id="interest-hint">Choose as many as you like.</p>
+          <legend class="section-title setup-legend">Pick your interests</legend>
+          <p class="hint setup-legend" id="interest-hint">Choose as many as you like.</p>
           <div class="chips" role="group" aria-describedby="interest-hint">
             ${CATEGORIES.map((c) => `
               <button type="button" class="chip" data-interest="${esc(c)}" aria-pressed="${interests.has(c)}">
@@ -50,7 +53,7 @@ export default {
 
         <section class="field" aria-labelledby="tt-title">
           <h2 class="section-title" id="tt-title">When are your classes?</h2>
-          <p class="hint" id="tt-hint">${desktop ? 'Click your busy times. We only suggest events when you are free.' : 'Tap the hours you are in class. We will hide events that clash.'} Use the arrow keys to move around the grid.</p>
+          <p class="hint" id="tt-hint">${desktop ? 'Click' : 'Tap'} your busy times. We only suggest events when you are free.<span class="kbd-hint"> Use the arrow keys to move around the grid.</span></p>
           <div class="timetable-wrap">
             <table class="timetable" aria-describedby="tt-hint">
               <caption class="sr-only">Weekly timetable, Monday to Friday, 8 AM to 6 PM</caption>
@@ -68,13 +71,16 @@ export default {
               </tbody>
             </table>
           </div>
-          <p class="hint" id="busy-count" aria-live="polite"></p>
-          <button type="button" class="btn btn--text" id="clear-timetable">Clear timetable</button>
+          <div class="tt-foot">
+            <p class="tt-legend"><span class="tt-legend__swatch" aria-hidden="true"></span>Class (busy)</p>
+            <p class="hint" id="busy-count" aria-live="polite"></p>
+            <button type="button" class="btn btn--text btn--small" id="clear-timetable">Clear timetable</button>
+          </div>
         </section>
 
         <div class="action-bar setup-actions">
           <button type="submit" class="btn btn--primary btn--block">${firstTime ? 'Show my events' : 'Save changes'}</button>
-          ${firstTime ? `<button type="button" class="btn ${desktop ? 'btn--secondary' : 'btn--text'} btn--block" id="skip">Skip for now</button>` : ''}
+          ${firstTime ? `<button type="button" class="btn ${desktop ? 'btn--secondary' : 'btn--text btn--muted'} btn--block" id="skip">Skip for now</button>` : ''}
         </div>
       </form>
       </div>`;

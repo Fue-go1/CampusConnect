@@ -7,6 +7,17 @@
 const svg = (paths) =>
   `<svg class="icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
 
+/**
+ * Icons exported from the group's Figma file (icons/ui/, phone screens).
+ * The SVG files are used as they are, as a CSS mask, so they take the text
+ * colour (currentColor) like the inline icons below. Decorative: aria-hidden.
+ * Same technique as the sidebar icons in icons/nav/ (layout.js).
+ */
+export const FIG_ICONS = ['back', 'share', 'calendar', 'pin', 'ticket', 'bookmark', 'search', 'chevron', 'clock', 'join', 'bell'];
+export function figIcon(name, extraClass = '') {
+  return `<span class="ficon ficon--${name} ${extraClass}" style="-webkit-mask-image:url('icons/ui/${name}.svg');mask-image:url('icons/ui/${name}.svg')" aria-hidden="true"></span>`;
+}
+
 export const icons = {
   discover: svg('<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>'),
   clubs: svg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 20a6.5 6.5 0 0 0-2.5-5.1"/>'),

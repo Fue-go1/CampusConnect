@@ -72,8 +72,9 @@ export function renderNav(role, currentRoute, execClubName = '') {
   const nav = document.getElementById('bottom-nav');
   if (nav) {
     nav.className = `bottom-nav bottom-nav--${items.length}`;
+    // Same Figma icon files as the sidebar (Figma component "Bottom nav").
     nav.innerHTML = `<ul>${items.map((item) => `<li><a href="#/${item.route}" ${isActive(item) ? 'aria-current="page"' : ''}>
-        ${icons[item.icon]}<span>${item.label}</span></a></li>`).join('')}</ul>`;
+        <span class="bottom-nav__icon" style="-webkit-mask-image:url('${SIDE_ICONS[item.route]}');mask-image:url('${SIDE_ICONS[item.route]}')" aria-hidden="true"></span><span>${item.label}</span></a></li>`).join('')}</ul>`;
   }
 
   const side = document.getElementById('side-nav');
