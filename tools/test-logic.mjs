@@ -23,18 +23,18 @@ const byId = (id) => events.find((e) => e.id === id);
 const at = new Date(2026, 11, 11, 9, 0); // Friday 11 Dec 2026, 9:00
 
 /* ---- clash check ---- */
-// e04 Intro to UX Design: Tue 15 Dec, 16:00 to 17:30
-check('clashes with a busy slot in the middle', clashes(byId('e04'), ['Tue-16']));
-check('clashes with the slot it runs into (17:00)', clashes(byId('e04'), ['Tue-17']));
-check('no clash with the slot that ends as it starts (15:00)', !clashes(byId('e04'), ['Tue-15']));
+// e04 Intro to UX Design: Wed 16 Dec, 16:00 to 17:30
+check('clashes with a busy slot in the middle', clashes(byId('e04'), ['Wed-16']));
+check('clashes with the slot it runs into (17:00)', clashes(byId('e04'), ['Wed-17']));
+check('no clash with the slot that ends as it starts (15:00)', !clashes(byId('e04'), ['Wed-15']));
 check('no clash on another day', !clashes(byId('e04'), ['Mon-16']));
 check('time-to-be-confirmed event is never a clash', !clashes(byId('e02'), ['Fri-8', 'Fri-9']));
-check('weekend event is never a clash', !clashes(byId('e12'), ['Mon-8'])); // Sat 19 Dec
+check('weekend event is never a clash', !clashes(byId('e15'), ['Mon-18', 'Fri-18'])); // Sun 20 Dec
 
 /* ---- this week ---- */
 const week = thisWeek(events, at).map((e) => e.id);
-check('this week includes Mon 14 Dec', week.includes('e01'));
-check('this week excludes Fri 18 Dec (8 days away)', !week.includes('e11'));
+check('this week includes Wed 16 Dec', week.includes('e01'));
+check('this week excludes Sun 20 Dec (9 days away)', !week.includes('e15'));
 
 /* ---- recommendations ---- */
 const tech = recommend(events, { interests: ['Tech'], busy: [], follows: [] }, { at });
@@ -44,8 +44,8 @@ check('exactly one "Try something new" pick', tech.items.filter((i) => i.kind ==
 check('"Try something new" is not a Tech event', !tech.items.find((i) => i.kind === 'new').event.tags.includes('Tech'));
 check('at most 6 items (5 + 1 new)', tech.items.length <= 6);
 
-const busy = recommend(events, { interests: ['Tech'], busy: ['Tue-16'], follows: [] }, { at });
-check('busy Tuesday 16:00 hides Intro to UX Design', !busy.items.some((i) => i.event.id === 'e04'));
+const busy = recommend(events, { interests: ['Tech'], busy: ['Wed-16'], follows: [] }, { at });
+check('busy Wednesday 16:00 hides Intro to UX Design', !busy.items.some((i) => i.event.id === 'e04'));
 check('hidden count reported', busy.hiddenByClash >= 1);
 
 const follow = recommend(events, { interests: [], busy: [], follows: ['enterprise'] }, { at });
@@ -56,13 +56,13 @@ check('skipped set-up shows popular events', skipped.items.length > 0 && skipped
 
 /* ---- calendar ---- */
 const ics = buildICS(byId('e01'), 'https://example.org/#/event/e01');
-check('ICS has start in UTC (Accra = UTC+0)', ics.includes('DTSTART:20261214T163000Z'));
+check('ICS has start in UTC (Accra = UTC+0)', ics.includes('DTSTART:20261216T163000Z'));
 check('ICS has 1-hour reminder', ics.includes('BEGIN:VALARM') && ics.includes('TRIGGER:-PT1H'));
 check('ICS uses CRLF line endings', ics.includes('\r\n') && !/[^\r]\n/.test(ics));
 check('ICS lines are at most 75 characters', ics.split('\r\n').every((l) => l.length <= 75));
 const icsTbc = buildICS(byId('e02'));
 check('TBC event becomes an all-day event', icsTbc.includes('DTSTART;VALUE=DATE:20261225') && icsTbc.includes('DTEND;VALUE=DATE:20261226'));
-check('Google link has dates', googleCalendarLink(byId('e01')).includes('dates=20261214T163000Z%2F20261214T183000Z'));
+check('Google link has dates', googleCalendarLink(byId('e01')).includes('dates=20261216T163000Z%2F20261216T183000Z'));
 
 /* ---- create-event validation ---- */
 const good = { title: 'Code night', date: '2026-12-20', start: '17:00', end: '19:00', tbc: false, venue: 'Lab 2', description: 'Bring a laptop and code with us.', tags: ['Tech'], capacity: 30 };
