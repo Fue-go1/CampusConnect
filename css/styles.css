@@ -338,8 +338,9 @@ body:has(.sticky-cta) .toast-region { bottom: calc(var(--nav-h) + var(--safe-bot
 .reason--featured { color: var(--ink); background: #EFE9DF; }
 .reason--popular { color: var(--warn); background: var(--warn-tint); }
 
-/* Category block (or poster) */
-.event-media { position: relative; background: var(--ink); }
+/* Category block (or poster). Clipped, so a poster taller than its box
+   (cards show only the top part) never covers the text below it. */
+.event-media { position: relative; overflow: hidden; background: var(--ink); }
 .cat-block {
   position: absolute; inset: 0;
   background-color: var(--cat);
@@ -814,7 +815,8 @@ input:hover, select:hover, textarea:hover { border-color: var(--ink-2); }
   background-color: var(--cat);
   background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0 6px, transparent 6px 12px);
 }
-.pthumb img { position: absolute; left: -24%; top: -10%; width: 148%; max-width: none; height: auto; }
+.pthumb img { position: absolute; left: 0; top: 0; width: 100%; max-width: none; height: auto; }
+.pthumb--zoom img { left: -24%; top: -10%; width: 148%; }
 
 /* ---- My events (Figma 06) ---- */
 .tabs--seg {
@@ -1176,7 +1178,6 @@ input:hover, select:hover, textarea:hover { border-color: var(--ink-2); }
   .ccols__events { display: grid; gap: 16px; }
   .lrow { gap: 16px; padding: 12px; border-radius: var(--radius); }
   .lrow__thumb { width: 72px; height: 72px; }
-  .lrow__thumb img { left: 0; top: 0; width: 100%; }
   .lrow__title { font-size: 16px; }
   .lrow__meta { font-size: var(--fs-sm); }
 

@@ -16,13 +16,20 @@ It is a **Progressive Web App** written in plain HTML, CSS and JavaScript (ES mo
 
 | Option | How |
 | --- | --- |
-| VS Code Live Server | Install the *Live Server* extension, right-click `index.html`, choose **Open with Live Server**. This project uses **http://127.0.0.1:5510** (not the default 5500) so it does not clash with another PWA installed on that origin. |
+| VS Code Live Server | Install the *Live Server* extension, right-click `index.html`, choose **Open with Live Server**. This project uses **http://127.0.0.1:5511** (set in `.vscode/settings.json`, not the default 5500) so it does not clash with another PWA installed on that origin. |
 | Python | `python -m http.server 8000`, then open <http://localhost:8000> |
 | Node | `npx serve .`, then open the address it prints |
 
 Service workers only run on `localhost` or HTTPS, so use `localhost` (not your computer's IP address) when testing offline mode.
 
 There is nothing to install and nothing to build: the files in this folder are the app.
+
+**Seeing an old version?** The service worker serves the app from its offline copy, so:
+
+- Check the address. Only **http://127.0.0.1:5511** gets the newest files. A tab or installed app on another port (5500, 5510) keeps showing whatever it saved last, even with no server running.
+- Bump `CACHE` in `service-worker.js` after every change (see below). The next reload then installs the new version and the page reloads itself onto it.
+- Still stuck: DevTools (F12) > **Application** > **Service workers** > **Unregister**, then **Storage** > **Clear site data**, and reload. Tick **Update on reload** there while developing.
+- The PC layout starts at 1024px. To see the phone screens on a computer, open DevTools and press Ctrl+Shift+M (device mode).
 
 ### Run the logic tests
 
@@ -201,7 +208,7 @@ tools/
 
 ### Replacing placeholder art
 
-- **Posters:** the three featured posters are already exported from Figma. To change one, export again into `posters/` with the names in `posters/README.md`. If you change a poster's design, also remove its entry from `POSTERS` in `js/components/posterMotion.js` (or re-export its layers): the animation layers are drawn for the current design.
+- **Posters:** all 15 posters are exported from Figma (the three featured ones and the twelve regular events). Hackathon Kick-off and Christmas Carols and Karaoke are exported without their moving layer ("Matrix rain", "Firefly lights"), which the app draws. To change one, export again into `posters/` with the names in `posters/README.md`. If you change a poster's design, also remove its entry from `POSTERS` in `js/components/posterMotion.js` (or re-export its layers): the animation layers are drawn for the current design.
 - **Stamps:** `music.png`, `tech.png`, `arts.png` and `faith.png` are the pixel stamps from the Figma file. `career.png`, `sports.png`, `entrepreneurship.png` and `academic-talks.png` are drawn in the same 56 x 56 style by `tools/make_pixel_assets.py`; replace them with your own art when the group has it, keeping the names. The app shows them at 56 x 56 with `image-rendering: pixelated`.
 - **App icon:** replace the files in `icons/` (keep the sizes), or edit the pixel grid in `tools/make_pixel_assets.py` and run `python tools/make_pixel_assets.py`.
 

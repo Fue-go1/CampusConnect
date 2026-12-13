@@ -4,8 +4,9 @@
  * dashboard preview, create-event live preview). Using a single component
  * keeps the layout, wording and badges consistent across screens.
  *
- * Card anatomy: coloured category block (or poster for featured events) on
- * the left, then reason label, title, club, date and time, venue, and
+ * Card anatomy: the event's poster (or a coloured category block if the
+ * poster file is missing) on the left, then reason label, title, club, date
+ * and time, venue, and
  * status badges ("Going", "Updated", "Full"). The whole card is clickable
  * through the title link, which is stretched over the card (large target,
  * Fitts's law) while keeping a single, clearly named link for screen readers.
@@ -141,13 +142,14 @@ export function linkRow(ev, meta) {
 }
 
 /**
- * Small square poster thumbnail (club profile, My events). Figma zooms the
- * poster in so its title fills the square; the category colour shows if the
- * poster file is missing.
+ * Small square poster thumbnail (club profile, My events). For the featured
+ * posters Figma zooms in so the big title fills the square; the other
+ * posters (title in the top-left corner) show their top part unzoomed. The
+ * category colour shows if the poster file is missing.
  */
 export function posterThumb(ev, extraClass = '') {
   const cat = ev.category || (ev.tags && ev.tags[0]) || 'Arts';
-  return `<span class="pthumb ${extraClass}" style="--cat:${categoryColor(cat)}" aria-hidden="true">${ev.poster ? `<img src="${esc(ev.poster)}" alt="" loading="lazy" data-fallback>` : ''}</span>`;
+  return `<span class="pthumb${ev.featured ? ' pthumb--zoom' : ''} ${extraClass}" style="--cat:${categoryColor(cat)}" aria-hidden="true">${ev.poster ? `<img src="${esc(ev.poster)}" alt="" loading="lazy" data-fallback>` : ''}</span>`;
 }
 
 /** Friendly empty state with an optional call to action. */

@@ -2,7 +2,8 @@
  * pwa.js
  * Progressive Web App features that run outside any one screen:
  *   - registers the service worker (offline support)
- *   - tells the user when a new version has been installed
+ *   - loads a new version as soon as it is installed (or offers a reload
+ *     on screens with a form)
  *   - keeps the Android/desktop install prompt so Profile can offer "Install app"
  *   - shows the iPhone install hint ("tap Share, then Add to Home Screen"),
  *     because iOS Safari has no install prompt of its own
@@ -50,6 +51,9 @@ export async function promptInstall() {
   return outcome === 'accepted';
 }
 
+/** Screens where an automatic reload could lose what the user has typed. */
+const FORM_ROUTES = new Set(['create', 'edit', 'setup']);
+
 export function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   const hadController = Boolean(navigator.serviceWorker.controller);
@@ -61,10 +65,17 @@ export function registerServiceWorker() {
   });
 
   // A new service worker took over (after the cache version was bumped).
-  // The page is still running the old files, so offer a reload.
+  // The page is still running the old files, so reload it straight away,
+  // except on screens with a form that may be half filled in (create, edit,
+  // set-up): there, offer the reload instead so nothing typed is lost.
   let reloading = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController || reloading) return;
+    if (!FORM_ROUTES.has(document.body.dataset.route)) {
+      reloading = true;
+      location.reload();
+      return;
+    }
     toast('A new version of CampusConnect is ready.', {
       type: 'info',
       action: 'Reload',
