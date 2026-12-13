@@ -31,13 +31,15 @@ export function categoryBlock(ev, extraClass = '') {
  * is drawn in a box of the poster's exact shape with its moving layers on
  * top, plus a Pause / Play button. Used for the large posters only; small
  * thumbnails stay still. The screen must call initPosterMotion().
+ * { detail: true } (event detail screen) also animates posters that move
+ * only there; see posterMotion.js.
  */
-export function eventMedia(ev, extraClass = '', { animate = false } = {}) {
+export function eventMedia(ev, extraClass = '', { animate = false, detail = false } = {}) {
   const block = categoryBlock(ev);
   const img = ev.poster
     ? `<img class="poster-img" src="${esc(ev.poster)}" alt="Poster for ${esc(ev.title)}" loading="lazy" data-fallback>`
     : '';
-  if (animate && hasMotion(ev)) {
+  if (animate && hasMotion(ev, { detail })) {
     return `<div class="event-media is-animated ${extraClass}">${block}
       <div class="aposter" data-motion="${esc(ev.poster)}">${img}${posterStage(ev)}</div>
       ${motionToggle()}

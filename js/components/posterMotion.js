@@ -1,10 +1,14 @@
 /**
  * posterMotion.js
- * The three featured posters with the animations from the group's Figma
+ * The featured posters with the animations from the group's Figma
  * file (keyframes copied from Figma's motion data):
  *  - Open Mic Night: the microphone tips back and sound echoes fade in (2 s loop)
  *  - Praise Thee: the paper cut-out letters jiggle one after another (2.25 s loop)
- *  - Pixel Art Jam: the two sprites play their frames and spell runes drift (3.3 s loop)
+ *  - Pixel Art Jam: the two sprites play their frames and spell runes drift, Marcille's
+ *    mouth opens as she casts, and the new challenger breathes and blinks (3.3 s loop)
+ * and two regular events, animated on their event detail screen only:
+ *  - Hackathon Kick-off: columns of code fall like rain (8 s loop)
+ *  - Christmas Carols and Karaoke: lights drift and fade in and out (8 s loop)
  *
  * How it works: the flat poster PNG is shown as usual. On top sits a "stage"
  * in the poster's own 800 x 1030 coordinates (scaled to fit), holding only
@@ -206,6 +210,13 @@ const pixelArtJam = {
       <div class="ap-clip" data-anim="raised" style="${box(2, 3, 146, 173, 'opacity:0')}">${crop('pixel-art-jam-mage-raised.png', { h: 113.87 })}</div>
       <img class="ap-img" data-anim="eyes" src="${A}pixel-art-jam-mage-eyes.png" alt="" style="${box(47, 43, 22, 4, 'opacity:0')}">
       ${RUNES.map((r, i) => `<div class="ap-clip" data-anim="rune${i}" style="${box(r.x - 32, r.y, r.w, r.h, 'opacity:0')}">${crop('pixel-art-jam-mage-raised.png', r.crop)}</div>`).join('')}
+    </div>
+    <!-- Slot 03, the new challenger: idle, breathing in and blinking frames from a 3-frame sheet.
+         The lavender patch hides the still sprite in the PNG (the breath frame is 1 px taller). -->
+    <div class="ap-clip ap-pixel" style="${box(597, 545, 78, 156, 'background:#C5BFED')}">
+      <div class="ap-clip" data-anim="chIdle" style="${box(0, 0, 78, 156)}">${crop('pixel-art-jam-challenger.png', { w: 300 })}</div>
+      <div class="ap-clip" data-anim="chBreath" style="${box(0, 0, 78, 156, 'opacity:0')}">${crop('pixel-art-jam-challenger.png', { left: -100, w: 300 })}</div>
+      <div class="ap-clip" data-anim="chBlink" style="${box(0, 0, 78, 156, 'opacity:0')}">${crop('pixel-art-jam-challenger.png', { left: -200, w: 300 })}</div>
     </div>`,
   animations: () => {
     // Arm sprite: frame 1 (100 ms), red edge blast (350 ms), frame 1 again (100 ms).
@@ -224,8 +235,97 @@ const pixelArtJam = {
       { sel: `rune${i}`, duration: 3300, keyframes: runeFade(r.start) },
       { sel: `rune${i}`, duration: 3300, keyframes: runeDrift(r) },
     ]);
-    return [...arm, ...mage, ...runes];
+    // New challenger: one breath (1.0-2.4 s) and one blink (2.8-2.95 s) per 3.3 s loop.
+    const challenger = [
+      { sel: 'chIdle', duration: 3300, keyframes: blink([[0, 30.303], [72.727, 84.848], [89.394, 100]], true) },
+      { sel: 'chBreath', duration: 3300, keyframes: blink([[30.303, 72.727]]) },
+      { sel: 'chBlink', duration: 3300, keyframes: blink([[84.848, 89.394]]) },
+    ];
+    return [...arm, ...mage, ...runes, ...challenger];
   },
+};
+
+/* --------------------------------- Hackathon Kick-off and Carols posters */
+
+/*
+ * These two posters are regular (not featured) events, so they animate only
+ * on the event detail screen (detailOnly). Their moving parts are drawn with
+ * HTML and CSS, so they need no image files. The random values come from the
+ * same seeded generator, in the same order, as the script that built the
+ * Figma layers, so the app matches the Figma file. Export the PNGs with the
+ * "Matrix rain" and "Firefly lights" layers hidden, or the still copy will
+ * show under the moving one.
+ */
+const LOOP = 8000; // both loop every 8 s, as in Figma
+
+function seeded(seed) {
+  let s = seed;
+  return () => (s = (s * 16807) % 2147483647) / 2147483647;
+}
+const htmlEsc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+// Build both layer lists once, in the generator order used in Figma.
+const RAIN = [];
+const LIGHTS = [];
+(() => {
+  const rnd = seeded(42);
+  const glyphs = '01{}<>/=+*#;:$%&01010110'.split('');
+  const lines = 32;
+  const lh = 26;
+  const L = lines * lh;
+  for (let c = 0; c < 22; c++) {
+    const col = [];
+    for (let i = 0; i < lines; i++) col.push(rnd() < 0.25 ? ' ' : glyphs[Math.floor(rnd() * glyphs.length)]);
+    const block = col.join('\n');
+    const opacity = 0.18 + rnd() * 0.22;
+    const dist = rnd() < 0.5 ? L : 2 * L;
+    RAIN.push({ x: 12 + c * 36, y: -2 * L, text: [block, block, block].join('\n'), opacity, dist });
+  }
+  for (let i = 0; i < 20; i++) {
+    const d = 10 + rnd() * 22;
+    const x = 20 + rnd() * 740;
+    const y = i < 5 ? 20 + rnd() * 120 : 330 + rnd() * 430;
+    LIGHTS.push({
+      d, x, y, phase: rnd() * 4, peak: 0.55 + rnd() * 0.4,
+      ax: 6 + rnd() * 10, ay: 6 + rnd() * 12, phi: rnd() * Math.PI * 2,
+    });
+  }
+})();
+
+const hackathon = {
+  detailOnly: true,
+  // Rain covers the area above the details bar. It is faint over the title
+  // and tagline (top 380 px) so they stay readable, and fades out at the bar.
+  stage: () => `
+    <div class="ap-clip ap-rain" style="${box(0, 0, W, 800)}">
+      ${RAIN.map((r, i) => `<div class="ap-box ap-rain__col" data-anim="rain${i}" style="${box(r.x, r.y, 24, 2496, `opacity:${r.opacity.toFixed(3)}`)}">${htmlEsc(r.text)}</div>`).join('')}
+    </div>`,
+  animations: () => RAIN.map((r, i) => ({
+    sel: `rain${i}`,
+    duration: LOOP,
+    keyframes: [{ translate: '0px 0px' }, { translate: `0px ${r.dist}px` }],
+  })),
+};
+
+/** Opacity and drift of one light, sampled like the Figma keyframes. */
+function firefly(l) {
+  const frames = [];
+  for (let s = 0; s <= 8; s += 0.5) {
+    const opacity = l.peak * (0.5 - 0.5 * Math.cos((2 * Math.PI * (s - l.phase)) / 4));
+    const tx = l.ax * Math.sin((2 * Math.PI * s) / 8 + l.phi);
+    const ty = l.ay * Math.cos((2 * Math.PI * s) / 8 + l.phi);
+    frames.push({ offset: s / 8, opacity: +opacity.toFixed(3), translate: `${tx.toFixed(2)}px ${ty.toFixed(2)}px`, easing: EASE_IN_OUT });
+  }
+  return frames;
+}
+
+const carols = {
+  detailOnly: true,
+  stage: () => `
+    <div class="ap-clip" style="${box(0, 0, W, 800)}">
+      ${LIGHTS.map((l, i) => `<div class="ap-box ap-firefly" data-anim="light${i}" style="${box(l.x, l.y, l.d, l.d, `opacity:${firefly(l)[0].opacity}`)}"></div>`).join('')}
+    </div>`,
+  animations: () => LIGHTS.map((l, i) => ({ sel: `light${i}`, duration: LOOP, keyframes: firefly(l) })),
 };
 
 /* ------------------------------------------------------------- public */
@@ -234,11 +334,18 @@ const POSTERS = {
   'posters/open-mic-night.png': openMic,
   'posters/praise-thee.png': praiseThee,
   'posters/pixel-art-jam.png': pixelArtJam,
+  'posters/hackathon-kick-off.png': hackathon,
+  'posters/christmas-carols-karaoke.png': carols,
 };
 
-/** True if this event's poster has Figma animations. */
-export function hasMotion(ev) {
-  return Boolean(ev && POSTERS[ev.poster]);
+/**
+ * True if this event's poster has Figma animations. Posters marked
+ * detailOnly animate only when { detail: true } (the event detail screen),
+ * so the Discover feed keeps motion for the featured events.
+ */
+export function hasMotion(ev, { detail = false } = {}) {
+  const spec = ev && POSTERS[ev.poster];
+  return Boolean(spec && (!spec.detailOnly || detail));
 }
 
 /** The moving layers for this event's poster ('' if it has none). Decorative, so hidden from screen readers. */

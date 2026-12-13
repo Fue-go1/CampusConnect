@@ -395,6 +395,20 @@ body:has(.sticky-cta) .toast-region { bottom: calc(var(--nav-h) + var(--safe-bot
 .ap-img { display: block; max-width: none; }
 .ap-cover { object-fit: cover; }
 .ap-pixel .ap-img { image-rendering: pixelated; }
+/* Hackathon rain: faint over the title and tagline, fading out above the details bar. */
+.ap-rain {
+  -webkit-mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.3) 0, rgb(0 0 0 / 0.3) 380px, #000 450px, #000 740px, transparent 800px);
+  mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.3) 0, rgb(0 0 0 / 0.3) 380px, #000 450px, #000 740px, transparent 800px);
+}
+.ap-rain__col {
+  font: 500 20px/26px var(--font-mono, monospace); color: #5cff99;
+  white-space: pre; text-align: center;
+}
+/* Carols fireflies: soft gold glow. */
+.ap-firefly {
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(255 236 170) 0 25%, rgb(255 217 128 / 0.6) 45%, rgb(255 217 128 / 0) 70%);
+}
 
 /* Pause / Play on each animated poster (WCAG 2.2.2). Above the card's link,
    44 x 44 px target, white on a dark disc so it shows on any poster. */

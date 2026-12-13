@@ -1,18 +1,32 @@
 # Posters
 
-The three featured posters, exported from the group's Figma file (800 x 1030 px):
+Every event's poster, exported from the group's Figma file (Mobile page, 800 x 1030 px, PNG at 1x). The first three are the featured events.
 
-| File | Event |
-| --- | --- |
-| `open-mic-night.png` | Open Mic Night (The Writers Guild) |
-| `praise-thee.png` | Praise Thee (Campus Fellowship) |
-| `pixel-art-jam.png` | Pixel Art Jam (Creative Arts Collective) |
+| File | Event | Figma frame |
+| --- | --- | --- |
+| `open-mic-night.png` | Open Mic Night (The Writers Guild) | Open Mic Night |
+| `praise-thee.png` | Praise Thee (Campus Fellowship) | Praise Thee |
+| `pixel-art-jam.png` | Pixel Art Jam (Creative Arts Collective) | Pixel Art Jam |
+| `intro-to-ux-design.png` | Intro to UX Design | Poster · Intro to UX Design |
+| `cv-clinic.png` | CV Clinic | Poster · CV Clinic |
+| `public-speaking-workshop.png` | Public Speaking Workshop | Poster · Public Speaking Workshop |
+| `pitch-practice-night.png` | Pitch Practice Night | Poster · Pitch Practice Night |
+| `basketball-pick-up-games.png` | Basketball Pick-up Games | Poster · Basketball Pick-up Games |
+| `employer-talk-fintech.png` | Employer Talk: Working in Fintech | Poster · Employer Talk: Working in Fintech |
+| `debate-ai-assignments.png` | Debate: Should AI Write Your Assignments? | Poster · Debate: Should AI Write Your Assignments? |
+| `hackathon-kick-off.png` | Hackathon Kick-off | Poster · Hackathon Kick-off (hide "Matrix rain" before exporting) |
+| `five-a-side-football.png` | Five-a-side Football Tournament | Poster · Five-a-side Football Tournament |
+| `photography-walk.png` | Photography Walk | Poster · Photography Walk |
+| `founder-fireside-chat.png` | Founder Fireside Chat | Poster · Founder Fireside Chat |
+| `christmas-carols-karaoke.png` | Christmas Carols and Karaoke | Poster · Christmas Carols and Karaoke (hide "Firefly lights" before exporting) |
+
+The twelve regular-event posters use photos from Unsplash; each poster credits its photographer in the footer.
 
 To replace one, export it again with the same file name. If a file is missing, the app shows the coloured category block instead, so nothing breaks.
 
 ## Animation layers (`anim/`)
 
-The posters are animated in Figma, and `js/components/posterMotion.js` plays the same animations. `anim/` holds the parts that move, exported from the same Figma frames:
+The featured posters are animated in Figma, and `js/components/posterMotion.js` plays the same animations. Hackathon Kick-off (code rain) and Christmas Carols and Karaoke (drifting lights) are also animated, but only on their event detail screen, so the Discover feed keeps motion for the featured events. Their moving parts are drawn in HTML and CSS, so they have no files in `anim/`. Export those two PNGs with the moving layer hidden, or a still copy shows under the animation. `anim/` holds the parts that move, exported from the same Figma frames:
 
 | File | Used for |
 | --- | --- |
@@ -21,7 +35,8 @@ The posters are animated in Figma, and `js/components/posterMotion.js` plays the
 | `praise-thee-crowd.jpg` | the photo behind the letters (redrawn under them while they jiggle) |
 | `praise-thee-letters.png` | the ten cut-out letters, as a 5 x 2 sprite sheet |
 | `pixel-art-jam-arm-*.png` | the cybernetic arm: idle, and firing (3 frames) |
-| `pixel-art-jam-mage*.png` | the mage: lowered and lifting (2 frames), raised, and the eyes for the blink |
+| `pixel-art-jam-mage*.png` | the mage: lowered and lifting (2 frames, mouth closed), raised (mouth open, casting), and the eyes for the blink |
+| `pixel-art-jam-challenger.png` | the new challenger in slot 03: idle, breathing in, blinking (3 frames) |
 
 The layers are positioned for the current poster designs. If you redesign a poster, remove its entry from `POSTERS` in `posterMotion.js` (the flat PNG then shows without animation) or export its layers again.
 

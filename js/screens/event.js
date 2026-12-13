@@ -115,7 +115,7 @@ export default {
       main.innerHTML = `
         <a class="dback" href="${back.href}">${icons.back}${back.label}</a>
         <div class="ddetail">
-          <div class="ddetail__poster">${eventMedia(ev, 'ddetail__media', { animate: true })}</div>
+          <div class="ddetail__poster">${eventMedia(ev, 'ddetail__media', { animate: true, detail: true })}</div>
           <div class="ddetail__body">
             <div class="host">
               <span class="host__avatar" aria-hidden="true">${esc(initials(ev.club?.name || 'Club'))}</span>
@@ -162,7 +162,7 @@ export default {
       })}
 
       <div class="detail">
-        ${eventMedia(ev, 'detail__media', { animate: true })}
+        ${eventMedia(ev, 'detail__media', { animate: true, detail: true })}
 
         ${updateNotice}
         ${reminderNotice}
