@@ -28,7 +28,6 @@ export const KEYS = {
   edits: 'edits',            // { eventId: { changes: {...}, notes: [...], updatedAt } }
   dismissed: 'dismissed',    // { iosHint: true, ... }
   drafts: 'drafts',          // { clubId: form values } saved with "Save draft"
-  motion: 'motion',          // 'on' | 'off': the user's Pause / Play choice for animated posters
 };
 
 const memory = new Map(); // fallback when storage is unavailable

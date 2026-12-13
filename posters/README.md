@@ -32,8 +32,7 @@ The featured posters are animated in Figma, and `js/components/posterMotion.js` 
 | --- | --- |
 | `open-mic-mic.png`, `open-mic-echo-*.svg` | the microphone and its three sound arcs |
 | `open-mic-ribbons.svg` | the ribbons behind the microphone (redrawn under it while it tilts) |
-| `praise-thee-crowd.jpg` | the photo behind the letters (redrawn under them while they jiggle) |
-| `praise-thee-letters.png` | the ten cut-out letters, as a 5 x 2 sprite sheet |
+| `praise-thee-sky.png` | the painting behind "A saviour has been born" and "Luke 2:11", without the text (the text is drawn live in the poster's font and revealed letter by letter) |
 | `pixel-art-jam-arm-*.png` | the cybernetic arm: idle, and firing (3 frames) |
 | `pixel-art-jam-mage*.png` | the mage: lowered and lifting (2 frames, mouth closed), raised (mouth open, casting), and the eyes for the blink |
 | `pixel-art-jam-challenger.png` | the new challenger in slot 03: idle, breathing in, blinking (3 frames) |

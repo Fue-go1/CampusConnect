@@ -21,6 +21,8 @@
 @font-face { font-family: 'Fraunces'; font-weight: 700; font-display: swap; src: url('../fonts/fraunces-latin-700-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Space Mono'; font-weight: 400; font-display: swap; src: url('../fonts/space-mono-latin-400-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Space Mono'; font-weight: 700; font-display: swap; src: url('../fonts/space-mono-latin-700-normal.woff2') format('woff2'); }
+/* Praise Thee poster lettering (animated over the poster, so no fallback flash). */
+@font-face { font-family: 'Grenze Gotisch'; font-weight: 700; font-display: block; src: url('../fonts/grenze-gotisch-latin-700-normal.woff2') format('woff2'); }
 
 /* ---------------------------------------------------------------- tokens */
 :root {
@@ -384,6 +386,8 @@ body:has(.sticky-cta) .toast-region { bottom: calc(var(--nav-h) + var(--safe-bot
 .ap-img { display: block; max-width: none; }
 .ap-cover { object-fit: cover; }
 .ap-pixel .ap-img { image-rendering: pixelated; }
+/* Praise Thee: centred calligraphy, as in the Figma text layers. */
+.ap-praise { font-family: 'Grenze Gotisch', serif; font-weight: 700; color: #2E1D0F; text-align: center; white-space: nowrap; }
 /* Hackathon rain: faint over the title and tagline, fading out above the details bar. */
 .ap-rain {
   -webkit-mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.3) 0, rgb(0 0 0 / 0.3) 380px, #000 450px, #000 740px, transparent 800px);
@@ -695,6 +699,9 @@ input:hover, select:hover, textarea:hover { border-color: var(--ink-2); }
 .dgrid > li, .drows > li, .cgrid > li, .crows > li, .lrows > li, .mcards > li { display: grid; }
 .dcard { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
 .dcard__media { height: 180px; }
+/* A card or event page with a poster shows all of it (the poster's own
+   800 x 1030 shape); without one, the category block keeps a short band. */
+.dcard__media:has(.poster-img), .ehero__media:has(.poster-img) { height: auto; aspect-ratio: 800 / 1030; }
 .dcard__media .cat-block { padding: var(--space-4); }
 .dcard__media .cat-block__label { font-size: var(--fs-xs); }
 .dcard__body { display: grid; align-content: start; gap: 6px; padding: 14px; }
@@ -708,13 +715,12 @@ input:hover, select:hover, textarea:hover { border-color: var(--ink-2); }
 .dcard__going { color: var(--accent-dark); font-weight: 600; white-space: nowrap; }
 .dcard .badges { margin-top: 0; }
 
-/* Posters in short boxes show the top part, moved up by --poster-shift
-   (sample-data.json "posterShift") to match the Figma crops. */
-.dcard__media > .poster-img, .ehero__media > .poster-img, .cbanner > img {
+/* The club banner shows the top part of a poster, moved up by
+   --poster-shift (sample-data.json "posterShift") to match the Figma crop. */
+.cbanner > img {
   inset: 0 0 auto; height: auto; aspect-ratio: 800 / 1030;
   translate: 0 calc(-1 * var(--poster-shift, 0%));
 }
-.dcard__media > .aposter, .ehero__media > .aposter { translate: 0 calc(-1 * var(--poster-shift, 0%)); }
 
 /* Row with a date badge ("More this week") */
 .drow { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; }
@@ -891,7 +897,7 @@ input:hover, select:hover, textarea:hover { border-color: var(--ink-2); }
 
   /* Poster banner, edge to edge, with round white buttons on top */
   .ehero { position: relative; margin: calc(-1 * var(--space-2)) -20px 0; }
-  .ehero__media { height: 220px; overflow: hidden; }
+  .ehero__media { height: 220px; }
   .ehero__media .cat-block { padding: var(--space-4) 20px; }
   .ehero__media .cat-block__label { font-size: var(--fs-sm); }
   .hero-btn {
@@ -948,7 +954,7 @@ input:hover, select:hover, textarea:hover { border-color: var(--ink-2); }
   .create-head .screen-title { font-size: var(--fs-xl); }
   .create-head__sub { grid-column: 2; color: var(--muted); font-size: var(--fs-xs); font-weight: 500; margin-top: -2px; }
   .preview { background: none; padding: 0; }
-  .preview .dcard__media { height: 130px; }
+  .preview .dcard__media:not(:has(.poster-img)) { height: 130px; }
   .preview .dcard__body { gap: 4px; }
   .preview .dcard__title { font-size: 17px; }
   .preview .dcard__meta { font-size: 13px; }
@@ -1065,7 +1071,6 @@ input:hover, select:hover, textarea:hover { border-color: var(--ink-2); }
   .dgrid > li, .drows > li, .cgrid > li { display: grid; }
   .dcard { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
   .dcard__media { height: 230px; }
-  .dcard__media .poster-img { object-position: top; }
   .dcard__media .cat-block { padding: var(--space-4); }
   .dcard__media .cat-block__label { font-size: var(--fs-xs); }
   .dcard__body { display: grid; align-content: start; gap: 6px; padding: 18px 20px 20px; }
@@ -1242,7 +1247,7 @@ input:hover, select:hover, textarea:hover { border-color: var(--ink-2); }
   .field-row--when { grid-template-columns: 1.3fr 1fr 1fr; }
   .field-row--when > :first-child { grid-column: auto; }
   .preview { position: sticky; top: 40px; background: none; padding: 0; }
-  .preview .dcard__media { height: 220px; }
+  .preview .dcard__media:not(:has(.poster-img)) { height: 220px; }
   .preview .dcard__body { padding: 18px; }
   .preview > .hint { font-size: 13px; line-height: 19px; }
 

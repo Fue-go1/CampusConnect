@@ -6,8 +6,8 @@
  *  - "For you": a short list (Hick's law) of events in the next 7 days that
  *    match the student's interests or followed clubs and do not clash with
  *    their timetable, each with a reason label, plus one "Try something new"
- *    pick. Logic lives in recommend.js. The posters play their Figma
- *    animations, with a Pause / Play button on each (posterMotion.js).
+ *    pick. Logic lives in recommend.js. Each card shows its whole poster,
+ *    still; opening the event plays the poster's animation.
  *  - "More this week" and "Later": every other upcoming event as a compact
  *    row with a date badge.
  *  - Chips (Today, This week, a category) and the search box switch the
@@ -20,7 +20,6 @@ import { getEvents } from '../data.js';
 import { recommend } from '../recommend.js';
 import { esc, eventStart, startOfDay, addDays, now, plural, greeting, dateBadge } from '../utils.js';
 import { emptyState, featureCard, dateRow } from '../components/eventCard.js';
-import { initPosterMotion } from '../components/posterMotion.js';
 import { icons, figIcon } from '../components/icons.js';
 
 // Filters are remembered for the session so they survive opening an event and coming back.
@@ -132,14 +131,11 @@ function renderFeed(main) {
   const out = main.querySelector('#desk-results');
   const status = main.querySelector('#desk-status');
   const search = main.querySelector('#search-input');
-  let stopMotion = () => {};
   const draw = () => {
     const searching = Boolean(filters.query.trim());
     main.querySelectorAll('[data-chip]').forEach((b) => b.setAttribute('aria-pressed', String(!searching && b.dataset.chip === deskChip)));
     const home = !searching && deskChip === 'foryou';
-    stopMotion();
     out.innerHTML = home ? deskForYou(upcoming) : deskFiltered(upcoming);
-    stopMotion = initPosterMotion(out); // posters on the cards play their Figma animations
     status.textContent = out.querySelector('.mlabel')?.textContent || '';
     out.querySelector('#clear-filters')?.addEventListener('click', () => {
       filters.query = ''; search.value = ''; deskChip = 'foryou'; draw(); search.focus();

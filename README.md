@@ -88,7 +88,7 @@ The demo runs the student view and the organiser view in **two tabs of the same 
 | Screen | Route | What it does |
 | --- | --- | --- |
 | Interest set-up | `#/setup` | First launch only (editable later from Profile). Interest chips, and a Monday to Friday timetable (8 AM to 6 PM) where class hours are tapped as busy. "Skip for now" shows popular events instead. |
-| Discover | `#/discover` | **Featured on campus** first: a row of the three poster events, swiped sideways, with the posters' Figma animations (see *Animated posters* below); **This week for you** (events in the next 7 days that match interests or followed clubs and do not clash with classes, each with a reason label, plus one *Try something new*); **All events** with search and three filters (date, category, club). |
+| Discover | `#/discover` | A greeting, search box and one row of filter chips (For you, Today, This week, categories); **For you** cards (events in the next 7 days that match interests or followed clubs and do not clash with classes, each with a reason label, plus one *Try something new*), each showing its whole poster, the host club and how many are going; then **More this week** and **Later** as rows with a date badge. |
 | Event detail | `#/event/:id` | Date, time, venue with Directions (Google Maps), cost, what to bring, description, number going. Large RSVP button at the bottom. Save, Share (Web Share API, falling back to copy), Add to calendar (.ics with a 1-hour reminder, or Google Calendar). Shows organiser updates. |
 | Club directory | `#/clubs` | All clubs with search and a category filter. |
 | Club profile | `#/club/:id` | Description, meeting times, how to join, upcoming events, **Follow** (followed clubs' events get "From a club you follow" and a boost). |
@@ -124,8 +124,8 @@ If the student skipped set-up, the five most popular events this week are shown 
 | Hick's law | "This week for you" is capped at 6 events. Discover has only three filters. Executives see 3 menu items. First-launch set-up hides the menu so there is one task. |
 | Consistency | One event card component everywhere; one button style per role (primary, secondary, text); the same wording ("RSVP", "Going", "Saved", "Updated"). |
 | Error prevention and recovery | Inline validation on create/edit (required fields, end after start, no past dates, start not already passed, at most 2 categories, capacity not below RSVPs). Undo in the toast after un-RSVP, unsave, unfollow and clearing the timetable. A confirm step before resetting data. Friendly empty states and a retry screen if data fails to load. |
-| Accessibility (WCAG 2.1 AA) | Text contrast at least 4.5:1; visible focus rings; semantic HTML (headings, lists, tables, fieldsets, `dl`); labels on all inputs; alt text on posters and stamps; state never shown by colour alone (ticks, "Class" text, badges with words, nav indicator bar); `prefers-reduced-motion` turns off transitions and starts the poster animations paused; every animated poster has a visible Pause / Play button (2.2.2 Pause, Stop, Hide); sizes in `rem` so text can be enlarged; skip link; focus moves to each new screen's heading; toasts announced via `aria-live`; arrow-key navigation in the timetable grid and the My events tabs. |
-| User control and freedom (animated posters) | Each animated poster has its own Pause / Play button; one press pauses all of them, and the choice is remembered on the device. Posters only move while they are on screen, nothing moves while the tab is hidden, and small list thumbnails never move. |
+| Accessibility (WCAG 2.1 AA) | Text contrast at least 4.5:1; visible focus rings; semantic HTML (headings, lists, tables, fieldsets, `dl`); labels on all inputs; alt text on posters and stamps; state never shown by colour alone (ticks, "Class" text, badges with words, nav indicator bar); `prefers-reduced-motion` turns off transitions and starts the poster animations paused; an animated poster has a visible Pause / Play button (2.2.2 Pause, Stop, Hide); sizes in `rem` so text can be enlarged; skip link; focus moves to each new screen's heading; toasts announced via `aria-live`; arrow-key navigation in the timetable grid and the My events tabs. |
+| User control and freedom (animated posters) | Posters only move on the event page the student chose to open, never in the feed, and that page has a Pause / Play button. Nothing moves while the tab is hidden or the poster is scrolled away. |
 | Recognition rather than recall | Reason labels explain each recommendation; the hidden-by-clash count explains what is missing. |
 
 ### PWA
@@ -137,19 +137,19 @@ If the student skipped set-up, the five most popular events this week are shown 
 
 ### Animated posters
 
-The three featured posters are animated in the group's Figma file, and the app plays the same animations with the Web Animations API. The durations, keyframe times and easing curves are copied from Figma:
+The three featured posters (and the Hackathon and Carols posters) are animated in the group's Figma file, and the app plays the same animations with the Web Animations API. The durations, keyframe times and easing curves are copied from Figma:
 
 - **Open Mic Night** (2 s loop): the microphone tilts back 10° and three sound arcs fade in one after another.
-- **Praise Thee** (2.25 s loop): the ten cut-out letters jiggle (small rotations and nudges), each starting at a different moment.
+- **Praise Thee** (7 s loop): "A saviour has been born" is written in one letter at a time, each fading in from a soft blur, while "Luke 2:11" fades in below. The lettering is live text in Grenze Gotisch (bundled in `fonts/`, SIL Open Font License). A paused poster shows the finished lettering.
 - **Pixel Art Jam** (0.55 s and 3.3 s loops): the cybernetic arm fires; the mage raises the staff, runes float up and fade, and the mage blinks.
 
-Where they move: the large posters only, which are the "Featured on campus" row on phones, the For you grid on PC, and the event page on both. Small thumbnails in lists stay still. Every frame that holds a poster, large or small, has the posters' own shape (800 x 1030), so the whole poster always shows, with nothing cut off and no empty bars. Events without a poster use the same shape for their category block, so cards in a list or grid line up.
+Where they move: only on the event page. Cards in the Discover feed show the whole poster (its own 800 x 1030 shape, nothing cut off) as a still image, and list thumbnails stay still too; opening the event plays its poster. This keeps the feed calm for comparing events, and motion only appears after the student chooses an event.
 
 How the animations work: the flat PNG stays underneath, so the poster still shows if the script or the layers fail. On top sits an 800 x 1030 layer, scaled to fit, that covers the moving parts with their background and draws them again from the files in `posters/anim/`. Frame 0 matches the flat poster pixel for pixel.
 
 Keeping the user in control:
 
-- Every animated poster has a Pause / Play button (44 x 44 px), which meets WCAG 2.2.2 (Pause, Stop, Hide). One press pauses or plays all the posters, and the choice is remembered on the device.
+- The poster on the event page has a Pause / Play button (44 x 44 px), which meets WCAG 2.2.2 (Pause, Stop, Hide). It starts playing when the page opens.
 - With reduced motion set on the device, posters start paused until the user presses Play.
 - A poster only moves while it is on screen and the tab is visible, which saves battery and avoids motion the user is not looking at.
 
@@ -199,7 +199,7 @@ fonts/                Inter, Fraunces, Space Mono (woff2, stored locally for off
 icons/                app icons (pixel art); icons/nav/ holds the sidebar icons from Figma
 stamps/               passport stamps, one per category (music, tech, arts and faith from Figma)
 posters/              the three featured posters, exported from Figma
-  anim/               the moving layers of each poster (mic, letters, sprites), also from Figma
+  anim/               the moving layers of each poster (mic, sprites, Praise Thee background patch), also from Figma
 vendor/qrcode.mjs     QR code generator, stored locally so it works offline
 tools/
   make_pixel_assets.py  regenerates the app icons and the four non-Figma stamps (pure Python)

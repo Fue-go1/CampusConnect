@@ -16,7 +16,7 @@
  * 'campusconnect-v2' (and so on) whenever you edit any file, then reload
  * twice. The activate step below deletes the old cache.
  */
-const CACHE = 'campusconnect-v12';
+const CACHE = 'campusconnect-v14';
 
 /** Files the app needs to start offline. Keep this list in sync with the project. */
 const APP_SHELL = [
@@ -59,6 +59,7 @@ const APP_SHELL = [
   'fonts/fraunces-latin-700-normal.woff2',
   'fonts/space-mono-latin-400-normal.woff2',
   'fonts/space-mono-latin-700-normal.woff2',
+  'fonts/grenze-gotisch-latin-700-normal.woff2',
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/icon-maskable-512.png',
@@ -91,8 +92,7 @@ const APP_SHELL = [
   'posters/anim/open-mic-echo-inner.svg',
   'posters/anim/open-mic-echo-middle.svg',
   'posters/anim/open-mic-echo-outer.svg',
-  'posters/anim/praise-thee-crowd.jpg',
-  'posters/anim/praise-thee-letters.png',
+  'posters/anim/praise-thee-sky.png',
   'posters/anim/pixel-art-jam-arm-1.png',
   'posters/anim/pixel-art-jam-arm-2.png',
   'posters/anim/pixel-art-jam-mage.png',
@@ -110,10 +110,12 @@ const APP_SHELL = [
 ];
 
 // Install: download the app shell into the cache, then activate straight away.
+// cache: 'reload' skips the browser's HTTP cache, so a new version never
+// stores an old copy of a file (such as a re-exported poster).
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE)
-      .then((cache) => cache.addAll(APP_SHELL))
+      .then((cache) => cache.addAll(APP_SHELL.map((url) => new Request(url, { cache: 'reload' }))))
       .then(() => self.skipWaiting()),
   );
 });
@@ -146,7 +148,7 @@ async function cacheFirst(request) {
   const cache = await caches.open(CACHE);
   const cached = await cache.match(request, { ignoreSearch: true });
   if (cached) return cached;
-  const response = await fetch(request);
+  const response = await fetch(request, { cache: 'reload' });
   if (response.ok) cache.put(request, response.clone());
   return response;
 }

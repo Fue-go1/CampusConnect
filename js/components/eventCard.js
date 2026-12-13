@@ -30,34 +30,23 @@ export function categoryBlock(ev, extraClass = '') {
  *
  * With { animate: true }, a poster that has Figma animations (posterMotion.js)
  * is drawn in a box of the poster's exact shape with its moving layers on
- * top, plus a Pause / Play button. Used for the large posters only; small
- * thumbnails stay still. The screen must call initPosterMotion().
- * { detail: true } (event detail screen) also animates posters that move
- * only there; see posterMotion.js.
+ * top, plus a Pause / Play button. Only the event page does this: cards and
+ * thumbnails show the still poster, and opening the event plays it. The
+ * screen must call initPosterMotion(). { detail: true } also animates the
+ * posters that move only on their event page; see posterMotion.js.
  */
 export function eventMedia(ev, extraClass = '', { animate = false, detail = false } = {}) {
   const block = categoryBlock(ev);
   const img = ev.poster
     ? `<img class="poster-img" src="${esc(ev.poster)}" alt="Poster for ${esc(ev.title)}" loading="lazy" data-fallback>`
     : '';
-  const shift = posterShift(ev);
   if (animate && hasMotion(ev, { detail })) {
-    return `<div class="event-media is-animated ${extraClass}"${shift}>${block}
+    return `<div class="event-media is-animated ${extraClass}">${block}
       <div class="aposter" data-motion="${esc(ev.poster)}">${img}${posterStage(ev)}</div>
       ${motionToggle()}
     </div>`;
   }
-  return `<div class="event-media ${extraClass}"${shift}>${block}${img}</div>`;
-}
-
-/**
- * Where a poster is cropped in short media boxes (cards, event and club
- * banners): `posterShift` in sample-data.json moves the poster up by that
- * percentage of its height, matching the crops in the Figma phone screens.
- */
-export function posterShift(ev) {
-  const n = Number(ev.posterShift);
-  return n > 0 ? ` style="--poster-shift:${n}%"` : '';
+  return `<div class="event-media ${extraClass}">${block}${img}</div>`;
 }
 
 /** Small status badges. Each has text, not just colour. */
@@ -96,15 +85,15 @@ export function eventCard(ev, { reason = '', reasonKind = '', headingLevel = 3, 
 /* --------------------------------------------------------------- PC cards */
 
 /**
- * Large card for the PC Discover grid (Figma D02 "For you"): poster or
- * category block on top, reason label, title, when and where, then club and
+ * Large card for the Discover feed (Figma 02 and D02 "For you"): the whole
+ * poster (still; it plays on the event page) or the category block on top, reason label, title, when and where, then club and
  * number going.
  */
 export function featureCard(ev, { reason = '', reasonKind = '' } = {}) {
   const where = ev.venue ? ` · ${ev.venue}` : '';
   return `
   <article class="card dcard${ev.isPast ? ' is-past' : ''}">
-    ${eventMedia(ev, 'dcard__media', { animate: true })}
+    ${eventMedia(ev, 'dcard__media')}
     <div class="dcard__body">
       ${reason ? `<p class="reason reason--${esc(reasonKind)}">${esc(reason)}</p>` : ''}
       <h3 class="dcard__title"><a class="stretched-link" href="#/event/${encodeURIComponent(ev.id)}">${esc(ev.title)}</a></h3>

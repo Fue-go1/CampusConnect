@@ -3,7 +3,8 @@
  * The featured posters with the animations from the group's Figma
  * file (keyframes copied from Figma's motion data):
  *  - Open Mic Night: the microphone tips back and sound echoes fade in (2 s loop)
- *  - Praise Thee: the paper cut-out letters jiggle one after another (2.25 s loop)
+ *  - Praise Thee: "A saviour has been born" is written in letter by letter,
+ *    then "Luke 2:11" fades in (7 s loop)
  *  - Pixel Art Jam: the two sprites play their frames and spell runes drift, Marcille's
  *    mouth opens as she casts, and the new challenger breathes and blinks (3.3 s loop)
  * and two regular events, animated on their event detail screen only:
@@ -13,18 +14,19 @@
  * How it works: the flat poster PNG is shown as usual. On top sits a "stage"
  * in the poster's own 800 x 1030 coordinates (scaled to fit), holding only
  * the moving parts plus a small patch of background that hides their
- * still copy in the PNG. At time 0 the stage looks exactly like the PNG, so
- * a paused poster and a missing stage look the same.
+ * still copy in the PNG. At rest (time 0, or the spec's `rest` time) the
+ * stage looks exactly like the PNG, so a paused poster and a missing stage
+ * look the same.
+ *
+ * Where they move: only on the event page. Cards in the feed and list
+ * thumbnails show the still poster; opening an event plays its poster.
  *
  * Animations use the Web Animations API and are created paused.
- * initPosterMotion() plays a poster only while it is on screen, and gives
- * every animated poster a Pause / Play button (WCAG 2.2.2 Pause, Stop,
- * Hide). The choice applies to all posters and is remembered on the
- * device; with "reduce motion" on in the device settings, posters start
- * paused until the user presses Play.
+ * initPosterMotion() plays a poster as soon as the event page opens (only
+ * while it is on screen), and gives it a Pause / Play button (WCAG 2.2.2
+ * Pause, Stop, Hide). With "reduce motion" on in the device settings, the
+ * poster starts paused until the user presses Play.
  */
-import * as store from '../store.js';
-import { KEYS } from '../store.js';
 import { icons } from './icons.js';
 
 const A = 'posters/anim/';
@@ -100,65 +102,54 @@ const openMic = {
 /* -------------------------------------------------------- Praise Thee */
 
 /*
- * Each letter: Figma box (x, y, w, h), the letter's own size, its cell in
- * the 5 x 2 sprite sheet, its resting tilt, and its jiggle: start time (%),
- * five rotations (radians), five x and five y offsets (px).
+ * "A saviour / has been born" is written out one letter at a time, each
+ * fading in from a 3 px blur, then "Luke 2:11" fades in beneath it
+ * (Figma text animations, one 7 s loop). The text is live HTML in the
+ * poster's font (Grenze Gotisch Bold) over a patch of the painting, so it
+ * lines up with the lettering in the PNG.
  */
-const R1 = [0.041888, -0.03351, 0.01885, -0.027227, 0.016755];
-const R2 = [-0.054105, 0.043284, -0.024347, 0.035168, -0.021642];
-const R3 = [0.066323, -0.053058, 0.029845, -0.04311, 0.026529];
-const neg = (a) => a.map((v) => -v);
-const X1 = [-3, 2.1, -1.26, -1.5, 1.14];
-const X2 = [4, -2.8, 1.68, 2, -1.52];
-const X3 = [-5, 3.5, -2.1, -2.5, 1.9];
-const X4 = [6, -4.2, 2.52, 3, -2.28];
-const YA = [-7, 8, -2.6, -3, 2];
-const YB = [-3, 4, 0, -3, 2];
-const YC = [1, 0, 2.6, -3, 2];
+const PRAISE_LOOP = 7000;
+const LETTER_STEP = 175;   // stagger between letters (ms)
+const LETTER_FADE = 250;   // each letter's fade (ms)
+const VERSE_FADE = 1200;   // Bible reference fade (ms)
+const LETTER_EASE = 'cubic-bezier(0, 0, 0.58, 1)';
+const CALLIGRAPHY = ['A saviour', 'has been born'];
 
-const LETTERS = [
-  { x: 69.51, y: 155.65, bw: 89.776, bh: 98.302, w: 79.488, h: 89.28, col: 0, row: 0, tilt: -7, start: 5.333, r: R1, tx: X1, ty: YA },
-  { x: 137.41, y: 167.44, bw: 80.389, bh: 89.11, w: 76.032, h: 85.248, col: 1, row: 0, tilt: 3, start: 6.978, r: R2, tx: X2, ty: YB },
-  { x: 195.48, y: 156.46, bw: 92.243, bh: 101.471, w: 82.944, h: 93.312, col: 2, row: 0, tilt: -6, start: 8.622, r: R3, tx: X3, ty: YC },
-  { x: 261.73, y: 173.34, bw: 71.745, bh: 78.922, w: 64.512, h: 72.576, col: 3, row: 0, tilt: 6, start: 10.267, r: neg(R1), tx: X4, ty: YA },
-  { x: 309.76, y: 162.11, bw: 84.471, bh: 93.372, w: 77.184, h: 86.976, col: 4, row: 0, tilt: -5, start: 11.911, r: neg(R2), tx: X1, ty: YB },
-  { x: 366.04, y: 158.43, bw: 95.123, bh: 103.947, w: 82.944, h: 93.312, col: 0, row: 1, tilt: 8, start: 13.556, r: neg(R3), tx: X2, ty: YC },
-  { x: 448.59, y: 157.58, bw: 91.61, bh: 100.838, w: 82.368, h: 92.736, col: 1, row: 1, tilt: 6, start: 9.556, r: R1, tx: X3, ty: YA },
-  { x: 513.96, y: 162.04, bw: 88.889, bh: 98.314, w: 81.216, h: 91.584, col: 2, row: 1, tilt: -5, start: 11.867, r: R2, tx: X4, ty: YB },
-  { x: 581.07, y: 162.75, bw: 85.855, bh: 93.699, w: 74.88, h: 84.096, col: 3, row: 1, tilt: 8, start: 14.178, r: R3, tx: X1, ty: YC },
-  { x: 646.4, y: 161.04, bw: 80.007, bh: 87.53, w: 70.848, h: 79.488, col: 4, row: 1, tilt: -7, start: 16.489, r: neg(R1), tx: X2, ty: YA },
-];
-
-/** Times (relative to the letter's start) of Figma's hold-and-snap jiggle. */
-const JIGGLE_AT = [0, 0.756, 7.556, 8.311, 15.111, 15.867, 23.556, 24.311, 45.333, 46.089, 52.889, 53.644, 60.889, 61.644];
-/** Which of the five values each of those times shows (-1 = rest). */
-const JIGGLE_STEP = [-1, 0, 0, 1, 1, 2, 2, -1, -1, 3, 3, 4, 4, -1];
-
-function jiggle(letter) {
-  const at = (i, arr) => (JIGGLE_STEP[i] < 0 ? 0 : arr[JIGGLE_STEP[i]]);
-  const frames = [{ offset: 0, translate: '0px 0px', rotate: '0rad' }];
-  JIGGLE_AT.forEach((t, i) => frames.push({
-    offset: (letter.start + t) / 100,
-    translate: `${at(i, letter.tx)}px ${at(i, letter.ty)}px`,
-    rotate: `${at(i, letter.r)}rad`,
-  }));
-  frames.push({ offset: 1, translate: '0px 0px', rotate: '0rad' });
-  return frames;
+/** Letter i: hidden and blurred until its turn, then fades in and holds. */
+function letterIn(i) {
+  const from = (i * LETTER_STEP) / PRAISE_LOOP;
+  const to = (i * LETTER_STEP + LETTER_FADE) / PRAISE_LOOP;
+  const hidden = { opacity: 0, filter: 'blur(3px)' };
+  const shown = { opacity: 1, filter: 'blur(0px)' };
+  return [
+    { offset: 0, ...hidden },
+    { offset: from, ...hidden, easing: LETTER_EASE },
+    { offset: to, ...shown },
+    { offset: 1, ...shown },
+  ];
 }
 
 const praiseThee = {
-  stage: () => `
-    <div class="ap-clip" style="${box(55, 140, 690, 132)}">
-      <div class="ap-box" style="${box(-55, -140, W, H)}">
-        <img class="ap-img ap-cover" src="${A}praise-thee-crowd.jpg" alt="" style="${box(0, 0, W, H)}">
-        <div class="ap-box" style="${box(0, 0, W, H, 'background:rgba(15,13,11,0.33)')}"></div>
-      </div>
-    </div>
-    ${LETTERS.map((l, i) => `
-      <div class="ap-clip" data-anim="letter${i}" style="${box(l.x + (l.bw - l.w) / 2, l.y + (l.bh - l.h) / 2, l.w, l.h, `transform:rotate(${l.tilt}deg)`)}">
-        ${crop('praise-thee-letters.png', { left: -100 * l.col, top: -100 * l.row, w: 500, h: 200 })}
-      </div>`).join('')}`,
-  animations: () => LETTERS.map((l, i) => ({ sel: `letter${i}`, duration: 2250, keyframes: jiggle(l) })),
+  // Shown while paused before the first play (and with reduced motion):
+  // the moment every letter is in, which is what the flat PNG shows.
+  rest: 18 * LETTER_STEP + LETTER_FADE,
+  stage: () => {
+    let n = 0;
+    const lines = CALLIGRAPHY.map((line) => [...line]
+      .map((ch) => (ch === ' ' ? ' ' : `<span data-anim="ch${n++}">${ch}</span>`)).join('')).join('<br>');
+    return `
+    <img class="ap-img" src="${A}praise-thee-sky.png" alt="" style="${box(120, 190, 560, 290)}">
+    <div class="ap-box ap-praise" style="${box(40, 190, 720, 200, 'font-size:100px;line-height:100px')}">${lines}</div>
+    <div class="ap-box ap-praise" data-anim="verse" style="${box(40, 410, 720, 68, 'font-size:46px;line-height:68px;color:#6B4F33')}">Luke 2:11</div>`;
+  },
+  animations: () => [
+    ...Array.from({ length: 19 }, (_, i) => ({ sel: `ch${i}`, duration: PRAISE_LOOP, keyframes: letterIn(i) })),
+    {
+      sel: 'verse',
+      duration: PRAISE_LOOP,
+      keyframes: [{ offset: 0, opacity: 0, easing: EASE_IN_OUT }, { offset: VERSE_FADE / PRAISE_LOOP, opacity: 1 }, { offset: 1, opacity: 1 }],
+    },
+  ],
 };
 
 /* ------------------------------------------------------ Pixel Art Jam */
@@ -367,6 +358,7 @@ export function motionToggle() {
 export function setupPosterMotion(root) {
   const posters = [...root.querySelectorAll('.aposter[data-motion]')];
   const anims = new Map();
+  const fresh = new Set(); // posters not played since they were set up or reset
   const canAnimate = typeof Element !== 'undefined' && 'animate' in Element.prototype;
 
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver((entries) => {
@@ -385,18 +377,28 @@ export function setupPosterMotion(root) {
       if (!el) return null;
       const a = el.animate(keyframes, { duration, iterations: Infinity, easing: 'linear' });
       a.pause();
-      a.currentTime = 0;
+      a.currentTime = spec.rest || 0;
       return a;
     }).filter(Boolean);
     anims.set(poster, list);
+    if (spec.rest) fresh.add(poster);
   });
 
   const each = (poster, fn) => (anims.get(poster) || []).forEach(fn);
   return {
-    play: (poster) => each(poster, (a) => a.play()),
+    // A poster resting mid-loop (spec.rest) starts its first play from the
+    // beginning, so the reveal is seen in full.
+    play: (poster) => {
+      const restart = fresh.delete(poster);
+      each(poster, (a) => { if (restart) a.currentTime = 0; a.play(); });
+    },
     pause: (poster) => each(poster, (a) => a.pause()),
-    /** Back to the first frame, which matches the flat poster. */
-    reset: (poster) => each(poster, (a) => { a.pause(); a.currentTime = 0; }),
+    /** Back to the rest frame, which matches the flat poster. */
+    reset: (poster) => {
+      const rest = POSTERS[poster.dataset.motion]?.rest || 0;
+      if (rest) fresh.add(poster);
+      each(poster, (a) => { a.pause(); a.currentTime = rest; });
+    },
     destroy() {
       ro?.disconnect();
       anims.forEach((list) => list.forEach((a) => a.cancel()));
@@ -406,12 +408,13 @@ export function setupPosterMotion(root) {
 }
 
 /**
- * Runs the animated posters inside `root` for one screen:
- *  - a poster plays only while at least a quarter of it is on screen and
- *    the tab is visible (no hidden work, saves battery);
- *  - each poster's Pause / Play button pauses or plays all of them, and the
- *    choice is remembered (KEYS.motion);
- *  - with no saved choice, posters play unless the device asks for reduced motion.
+ * Runs the animated posters inside `root` for one screen (the event page):
+ *  - the poster starts playing when the screen opens, unless the device
+ *    asks for reduced motion;
+ *  - it moves only while at least a quarter of it is on screen and the tab
+ *    is visible (no hidden work, saves battery);
+ *  - its Pause / Play button stops or restarts it for as long as the
+ *    screen is open.
  * Returns a cleanup function for the screen to call when it is left.
  */
 export function initPosterMotion(root) {
@@ -420,8 +423,7 @@ export function initPosterMotion(root) {
   if (!posters.length) return () => motion.destroy();
 
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const saved = store.get(KEYS.motion, null);
-  let playing = saved ? saved === 'on' : !reduce;
+  let playing = !reduce;
   const visible = new Set();
   const toggles = [...root.querySelectorAll('[data-motion-toggle]')];
 
@@ -429,16 +431,14 @@ export function initPosterMotion(root) {
   const label = () => toggles.forEach((b) => {
     b.hidden = false;
     b.innerHTML = playing
-      ? `${icons.pause}<span class="sr-only">Pause poster animations</span>`
-      : `${icons.play}<span class="sr-only">Play poster animations</span>`;
+      ? `${icons.pause}<span class="sr-only">Pause poster animation</span>`
+      : `${icons.play}<span class="sr-only">Play poster animation</span>`;
   });
 
-  // The button sits on top of a card link: handle the click here only.
   const onToggle = (e) => {
     e.preventDefault();
     e.stopPropagation();
     playing = !playing;
-    store.set(KEYS.motion, playing ? 'on' : 'off');
     label();
     sync();
   };
