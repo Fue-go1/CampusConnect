@@ -136,13 +136,26 @@ function render({ sync = false } = {}) {
   document.title = `${title} · CampusConnect`;
 
   if (sync) {
-    window.scrollTo(0, scrollY);
+    jumpTo(scrollY);
     if (focusedId) document.getElementById(focusedId)?.focus({ preventScroll: true });
   } else {
-    window.scrollTo(0, 0);
+    jumpTo(0);
     // Move focus to the new screen's heading so screen readers announce it.
     main.querySelector('.screen-title')?.focus({ preventScroll: true });
   }
+}
+
+/**
+ * Scrolls without animation. The page uses smooth scrolling (for in-page
+ * jumps), which would otherwise make a new screen glide up from the old
+ * scroll position instead of opening at the top.
+ */
+function jumpTo(y) {
+  const root = document.documentElement;
+  root.style.scrollBehavior = 'auto';
+  void getComputedStyle(root).scrollBehavior; // apply it now, or the browser still uses smooth
+  window.scrollTo(0, y);
+  root.style.scrollBehavior = '';
 }
 
 /** Re-renders the current screen in place (keeps scroll and focus). */
