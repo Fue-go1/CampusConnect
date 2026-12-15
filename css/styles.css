@@ -449,11 +449,10 @@ body:has(.ebackdrop.edge-fade img) > .edge-fade { display: none; }
    page colour. Text on it uses darker colours to keep at least 4.5:1. */
 .ebackdrop { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
 .ebackdrop:not(.edge-fade) { z-index: -1; }
-.ebackdrop img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(36px) brightness(1.3) saturate(1.8); transform: translate(var(--drift-x, 0px), var(--drift-y, 0px)) scale(1.35); }
-@media (hover: hover) and (pointer: fine) { .ebackdrop img { will-change: transform; } }
+.ebackdrop img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(28px) brightness(1.3) saturate(1.8); transform: scale(1.7); will-change: transform; }
 .ebackdrop::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to bottom, rgb(249 246 241 / 0.72), rgb(249 246 241 / 0.84)); }
 /* One soft light area behind the text column (not a box per line), so the text
-   stays calm to read while the background moves (backdropParallax.js). */
+   stays calm to read while the background moves (backdropMotion.js). */
 .ebackdrop:has(img) ~ .edetail, .ebackdrop:has(img) ~ .ddetail .ddetail__body { position: relative; }
 .ebackdrop:has(img) ~ .edetail::before, .ebackdrop:has(img) ~ .ddetail .ddetail__body::before {
   content: ''; position: absolute; inset: -12px -20px; z-index: -1; pointer-events: none;

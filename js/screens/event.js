@@ -27,7 +27,7 @@ import { toggleRsvp, toggleSave, toggleFollow } from '../actions.js';
 import { screenHeader } from '../components/layout.js';
 import { eventMedia, emptyState } from '../components/eventCard.js';
 import { initPosterMotion } from '../components/posterMotion.js';
-import { initBackdropParallax } from '../components/backdropParallax.js';
+import { setupBackdropMotion } from '../components/backdropMotion.js';
 import { icons, figIcon } from '../components/icons.js';
 import { toast } from '../components/toast.js';
 
@@ -130,7 +130,7 @@ export default {
       main.innerHTML = `${backdrop}
         <a class="dback" href="${back.href}">${icons.back}${back.label}</a>
         <div class="ddetail">
-          <div class="ddetail__poster">${eventMedia(ev, 'ddetail__media', { animate: true, detail: true })}</div>
+          <div class="ddetail__poster">${eventMedia(ev, 'ddetail__media', { animate: true, detail: true, toggle: true })}</div>
           <div class="ddetail__body">
             <div class="host">
               <span class="host__avatar" aria-hidden="true">${esc(initials(ev.club?.name || 'Club'))}</span>
@@ -184,7 +184,7 @@ export default {
         ? ` · ${ev.isFull ? 'no spots left' : `${ev.spotsLeft} spot${ev.spotsLeft === 1 ? '' : 's'} left`}` : '';
       main.innerHTML = `${backdrop}
       <div class="ehero">
-        ${eventMedia(ev, 'ehero__media', { animate: true, detail: true })}
+        ${eventMedia(ev, 'ehero__media', { animate: true, detail: true, toggle: true })}
         <button type="button" class="hero-btn hero-btn--back" data-back="${isExec ? '#/dashboard' : '#/discover'}" aria-label="Back">${figIcon('back')}</button>
         <button type="button" class="hero-btn hero-btn--share" id="share-btn" aria-label="Share event">${figIcon('share')}</button>
       </div>
@@ -259,11 +259,9 @@ export default {
     /* ---- Share ---- */
     main.querySelector('#share-btn').addEventListener('click', () => shareEvent(ev));
 
-    const stopMotion = initPosterMotion(main);
-    const stopParallax = initBackdropParallax(main);
+    const stopMotion = initPosterMotion(main, setupBackdropMotion(main));
     return () => {
       stopMotion();
-      stopParallax();
       document.removeEventListener('keydown', closeMenu);
       document.removeEventListener('click', closeMenu);
     };

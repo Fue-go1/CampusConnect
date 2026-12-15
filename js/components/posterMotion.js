@@ -432,30 +432,43 @@ export function setupPosterMotion(root) {
  *    is visible (no hidden work, saves battery);
  *  - its Pause / Play button stops or restarts it for as long as the
  *    screen is open.
+ * `backdrop` is the event page's moving background, if any (backdropMotion.js);
+ * the same button controls it. A choice to pause or play is kept while the user
+ * stays on the page, because it is redrawn when someone RSVPs.
  * Returns a cleanup function for the screen to call when it is left.
  */
-export function initPosterMotion(root) {
+const choice = { page: '', playing: false };
+
+export function initPosterMotion(root, backdrop = null) {
   const motion = setupPosterMotion(root);
   const posters = [...root.querySelectorAll('.aposter[data-motion]')];
-  if (!posters.length) return () => motion.destroy();
+  if (!posters.length && !backdrop) return () => motion.destroy();
 
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let playing = !reduce;
+  const page = window.location.hash;
+  let playing = choice.page === page ? choice.playing : !reduce;
+  if (choice.page !== page) choice.page = '';
   const visible = new Set();
   const toggles = [...root.querySelectorAll('[data-motion-toggle]')];
 
-  const sync = () => posters.forEach((p) => (playing && visible.has(p) && !document.hidden ? motion.play(p) : motion.pause(p)));
+  const sync = () => {
+    posters.forEach((p) => (playing && visible.has(p) && !document.hidden ? motion.play(p) : motion.pause(p)));
+    if (playing && !document.hidden) backdrop?.play();
+    else backdrop?.pause();
+  };
   const label = () => toggles.forEach((b) => {
     b.hidden = false;
     b.innerHTML = playing
-      ? `${icons.pause}<span class="sr-only">Pause poster animation</span>`
-      : `${icons.play}<span class="sr-only">Play poster animation</span>`;
+      ? `${icons.pause}<span class="sr-only">Pause animation</span>`
+      : `${icons.play}<span class="sr-only">Play animation</span>`;
   });
 
   const onToggle = (e) => {
     e.preventDefault();
     e.stopPropagation();
     playing = !playing;
+    choice.page = page;
+    choice.playing = playing;
     label();
     sync();
   };
@@ -478,5 +491,6 @@ export function initPosterMotion(root) {
     io?.disconnect();
     document.removeEventListener('visibilitychange', sync);
     motion.destroy();
+    backdrop?.destroy();
   };
 }

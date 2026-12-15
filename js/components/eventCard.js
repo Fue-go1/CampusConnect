@@ -34,8 +34,10 @@ export function categoryBlock(ev, extraClass = '') {
  * thumbnails show the still poster, and opening the event plays it. The
  * screen must call initPosterMotion(). { detail: true } also animates the
  * posters that move only on their event page; see posterMotion.js.
+ * { toggle: true } adds the Pause / Play button to a still poster too, because
+ * the background of the event page moves (backdropMotion.js).
  */
-export function eventMedia(ev, extraClass = '', { animate = false, detail = false } = {}) {
+export function eventMedia(ev, extraClass = '', { animate = false, detail = false, toggle = false } = {}) {
   const block = categoryBlock(ev);
   const img = ev.poster
     ? `<img class="poster-img" src="${esc(ev.poster)}" alt="Poster for ${esc(ev.title)}" loading="lazy" data-fallback>`
@@ -46,7 +48,7 @@ export function eventMedia(ev, extraClass = '', { animate = false, detail = fals
       ${motionToggle()}
     </div>`;
   }
-  return `<div class="event-media ${extraClass}">${block}${img}</div>`;
+  return `<div class="event-media ${extraClass}">${block}${img}${toggle && ev.poster ? motionToggle() : ''}</div>`;
 }
 
 /** Small status badges. Each has text, not just colour. */
