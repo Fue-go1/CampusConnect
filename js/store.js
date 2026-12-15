@@ -28,6 +28,7 @@ export const KEYS = {
   edits: 'edits',            // { eventId: { changes: {...}, notes: [...], updatedAt } }
   dismissed: 'dismissed',    // { iosHint: true, ... }
   drafts: 'drafts',          // { clubId: form values } saved with "Save draft"
+  migratedUid: 'migratedUid', // Firebase UID that already synced local RSVPs/follows
 };
 
 const memory = new Map(); // fallback when storage is unavailable
@@ -174,6 +175,31 @@ export function setExecClubId(clubId) {
   const area = safeSession();
   if (area) storageSet(area, 'execClub', clubId); else memory.set('execClub', clubId);
   emit('role');
+}
+
+/* ------------------------------------------- Firebase exec auth state */
+
+let execAuth = { configured: false, signedIn: false, email: '', uid: '', allowedClubs: [] };
+
+export function getExecAuth() {
+  return execAuth;
+}
+
+export function setExecAuth(next) {
+  execAuth = { ...execAuth, ...next };
+  emit('auth');
+}
+
+export function isDemoMode() {
+  try {
+    return typeof location !== 'undefined' && new URLSearchParams(location.search).has('demo');
+  } catch {
+    return false;
+  }
+}
+
+export function canUseExec() {
+  return !execAuth.configured || isDemoMode() || (execAuth.signedIn && execAuth.allowedClubs.length > 0);
 }
 
 /* ---------------------------------------------------------------- misc */

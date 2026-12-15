@@ -1,15 +1,18 @@
 /**
  * profile.js — Profile and settings
- * - Role switch: Student or Club executive (no real login). The role is
- *   saved per browser tab, so the demo can run both views side by side.
- * - Executive's club (default ACity Tech Society).
+ * - When Firebase is configured:
+ *   - Visitors sign in anonymously (student view).
+ *   - Club executives sign in with Email/Password on this screen, backed by
+ *     clubExecs/{uid} in Firestore.
+ * - When running locally (no firebaseConfig, or ?demo in URL):
+ *   - Keeps the per-tab Student / Club executive switch and "Reset demo data".
  * - Interests, timetable and followed clubs (students).
- * - Install the app, and reset the demo data.
- * - PC only: a QR code to open the app on a phone.
+ * - Install the app, and PC QR code to open on a phone.
  */
 import * as store from '../store.js';
 import { KEYS } from '../store.js';
-import { getClubs, getClub } from '../data.js';
+import { getClubs, getClub, syncAuthState } from '../data.js';
+import { isFirebaseConfigured } from '../firebase-config.js';
 import { esc, isDesktop } from '../utils.js';
 import { screenHeader } from '../components/layout.js';
 import { icons } from '../components/icons.js';
@@ -20,12 +23,6 @@ import { canPromptInstall, promptInstall, onInstallAvailabilityChange, isIOS, is
 /** Addresses that only work on this computer, so a phone cannot open them. */
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 
-/**
- * "Open on your phone" (PC only): a QR code of the address the app is
- * running from (the deployed site, or the Wi-Fi address from
- * tools/phone.mjs). On localhost it explains how to get a phone address
- * instead, as a code for 127.0.0.1 would not open on a phone.
- */
 function phoneSection() {
   const url = `${location.origin}${location.pathname}`;
   const body = LOCAL_HOSTS.has(location.hostname)
@@ -44,6 +41,17 @@ function phoneSection() {
       </section>`;
 }
 
+function authErrorText(err) {
+  const code = err?.code || '';
+  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+    return 'Email or password is incorrect.';
+  }
+  if (code === 'auth/invalid-email') return 'Enter a valid email address.';
+  if (code === 'auth/too-many-requests') return 'Too many attempts. Wait a moment and try again.';
+  if (code === 'auth/network-request-failed') return 'Could not reach Firebase. Check your connection and try again.';
+  return err?.message || 'Sign-in failed. Try again.';
+}
+
 export default {
   title: 'Profile',
 
@@ -52,17 +60,16 @@ export default {
     const profile = store.getProfile();
     const follows = store.get(KEYS.follows, []).map(getClub).filter(Boolean);
     const execClub = getClub(store.getExecClubId());
-    const clubs = getClubs().filter((c) => c.type !== 'department');
+    const allClubs = getClubs().filter((c) => c.type !== 'department');
+    const configured = isFirebaseConfigured();
+    const demoMode = store.isDemoMode();
+    const execAuth = store.getExecAuth();
+    const allowedClubObjs = execAuth.allowedClubs.map(getClub).filter(Boolean);
+    const editableClubs = configured && execAuth.signedIn && !demoMode ? allowedClubObjs : allClubs;
 
-    main.innerHTML = `
-      ${screenHeader({ title: 'Profile' })}
-
-      <section class="card stack-sm profile-id">
-        <p class="eyebrow">${role === 'exec' ? 'Club executive' : 'Student'}</p>
-        <p>Student ID <span class="mono">${esc(profile.studentId)}</span></p>
-        ${role === 'exec' && execClub ? `<p>Posting for <strong>${esc(execClub.name)}</strong></p>` : ''}
-      </section>
-
+    let execSection = '';
+    if (!configured || demoMode) {
+      execSection = `
       <section class="section" aria-labelledby="role-title">
         <h2 class="section-title" id="role-title">View</h2>
         <fieldset class="segmented segmented--lg">
@@ -76,10 +83,64 @@ export default {
         <div class="field">
           <label for="exec-club" class="label">Your club</label>
           <select id="exec-club">
-            ${clubs.map((c) => `<option value="${esc(c.id)}" ${c.id === store.getExecClubId() ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+            ${allClubs.map((c) => `<option value="${esc(c.id)}" ${c.id === store.getExecClubId() ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
           </select>
         </div>` : ''}
+      </section>`;
+    } else if (execAuth.signedIn) {
+      execSection = `
+      <section class="section" aria-labelledby="exec-title">
+        <h2 class="section-title" id="exec-title">Club executive account</h2>
+        <p class="hint">Signed in as <strong>${esc(execAuth.email)}</strong></p>
+        ${allowedClubObjs.length ? `
+          <fieldset class="segmented segmented--lg">
+            <legend class="sr-only">Use CampusConnect as</legend>
+            <label class="segmented__item"><input type="radio" name="role" value="student" ${role === 'student' ? 'checked' : ''}><span>Student</span></label>
+            <label class="segmented__item"><input type="radio" name="role" value="exec" ${role === 'exec' ? 'checked' : ''}><span>Club executive</span></label>
+          </fieldset>
+          ${role === 'exec' && editableClubs.length > 1 ? `
+          <div class="field">
+            <label for="exec-club" class="label">Posting for</label>
+            <select id="exec-club">
+              ${editableClubs.map((c) => `<option value="${esc(c.id)}" ${c.id === store.getExecClubId() ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+            </select>
+          </div>` : ''}` : `
+          <div class="notice notice--info">
+            ${icons.info}
+            <p>This account is not linked to a club yet. In Firestore Console, add <span class="mono">clubExecs/${esc(execAuth.uid)}</span> with <span class="mono">clubs: ["writers"]</span>.</p>
+          </div>`}
+        <button type="button" class="btn btn--secondary btn--block" id="exec-signout">Sign out</button>
+      </section>`;
+    } else {
+      execSection = `
+      <section class="section" aria-labelledby="exec-signin-title">
+        <h2 class="section-title" id="exec-signin-title">Club executive sign-in</h2>
+        <p class="hint">Organisers sign in here to publish and edit events for their club.</p>
+        <form id="exec-signin-form" class="stack-sm" novalidate>
+          <p class="notice notice--error" id="exec-signin-error" role="alert" hidden></p>
+          <div class="field">
+            <label for="exec-email" class="label">Email</label>
+            <input id="exec-email" name="email" type="email" autocomplete="email" required>
+          </div>
+          <div class="field">
+            <label for="exec-password" class="label">Password</label>
+            <input id="exec-password" name="password" type="password" autocomplete="current-password" required>
+          </div>
+          <button type="submit" class="btn btn--secondary btn--block" id="exec-signin-btn">Sign in as executive</button>
+        </form>
+      </section>`;
+    }
+
+    main.innerHTML = `
+      ${screenHeader({ title: 'Profile' })}
+
+      <section class="card stack-sm profile-id">
+        <p class="eyebrow">${role === 'exec' ? 'Club executive' : 'Student'}</p>
+        <p>Student ID <span class="mono">${esc(profile.studentId)}</span></p>
+        ${role === 'exec' && execClub ? `<p>Posting for <strong>${esc(execClub.name)}</strong></p>` : ''}
       </section>
+
+      ${execSection}
 
       ${role === 'student' ? `
       <section class="section" aria-labelledby="interests-title">
@@ -103,14 +164,17 @@ export default {
       <section class="section" aria-labelledby="app-title">
         <h2 class="section-title" id="app-title">App</h2>
         <div id="install-area"></div>
+        ${!configured ? '<p class="hint">Local mode: add your Firebase config in <code>js/firebase-config.js</code> to sync events and RSVPs across devices.</p>' : ''}
+        ${demoMode ? `
         <button type="button" class="btn btn--danger-text btn--block" id="reset">Reset demo data</button>
-        <p class="hint">Clears RSVPs, saved events, follows, stamps, interests and organiser changes on this device.</p>
+        <p class="hint">Clears RSVPs, saved events, follows, stamps, interests and organiser changes on this device.</p>` : ''}
       </section>
 
       ${isDesktop() ? phoneSection() : ''}`;
 
-    /* ---- role switch ---- */
+    /* ---- role switch (local/demo or authorized exec) ---- */
     main.querySelectorAll('input[name="role"]').forEach((radio) => radio.addEventListener('change', () => {
+      if (radio.value === 'exec' && !store.canUseExec()) return;
       store.setRole(radio.value);
       refresh();
       toast(radio.value === 'exec'
@@ -122,6 +186,54 @@ export default {
       store.setExecClubId(e.target.value);
       refresh();
       toast(`Now posting for ${getClub(e.target.value)?.name}.`, { type: 'info' });
+    });
+
+    /* ---- Firebase exec sign-in / sign-out ---- */
+    main.querySelector('#exec-signin-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const form = e.currentTarget;
+      const errBox = main.querySelector('#exec-signin-error');
+      const btn = main.querySelector('#exec-signin-btn');
+      const email = (form.elements.email.value || '').trim();
+      const password = form.elements.password.value || '';
+      if (!email || !password) {
+        errBox.textContent = 'Enter both your email and password.';
+        errBox.hidden = false;
+        return;
+      }
+      errBox.hidden = true;
+      btn.disabled = true;
+      btn.textContent = 'Signing in…';
+      try {
+        const fb = await import('../firebase.js');
+        const { clubs } = await fb.signInExec(email, password);
+        await syncAuthState();
+        if (clubs.length) {
+          store.setRole('exec');
+          toast(`Signed in for ${getClub(clubs[0])?.name || clubs[0]}.`);
+        } else {
+          toast('Signed in, but no club is assigned to this account yet.', { type: 'info' });
+        }
+        refresh();
+      } catch (err) {
+        errBox.textContent = authErrorText(err);
+        errBox.hidden = false;
+        btn.disabled = false;
+        btn.textContent = 'Sign in as executive';
+      }
+    });
+
+    main.querySelector('#exec-signout')?.addEventListener('click', async () => {
+      try {
+        const fb = await import('../firebase.js');
+        await fb.signOutExec();
+        store.setRole('student');
+        await syncAuthState();
+        toast('Signed out. Switched back to Student view.', { type: 'info' });
+        refresh();
+      } catch {
+        toast('Could not sign out. Check your connection and try again.', { type: 'error' });
+      }
     });
 
     /* ---- install ---- */
@@ -144,8 +256,8 @@ export default {
     drawInstall();
     const stopListening = onInstallAvailabilityChange(drawInstall);
 
-    /* ---- reset (confirm first: it cannot be undone) ---- */
-    main.querySelector('#reset').addEventListener('click', () => {
+    /* ---- reset (?demo only) ---- */
+    main.querySelector('#reset')?.addEventListener('click', () => {
       if (!window.confirm('Reset all demo data on this device? This cannot be undone.')) return;
       store.resetAll();
       toast('Demo data reset.', { type: 'info' });

@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Seed Firestore · CampusConnect</title>
+  <link rel="stylesheet" href="../css/styles.css">
+</head>
+<body>
+  <main class="app-main" style="max-width: 640px; margin: 2rem auto; padding: 0 1rem;">
+    <header class="screen-header">
+      <div class="screen-header__text">
+        <p class="eyebrow">Firebase setup</p>
+        <h1 class="screen-title">Seed Firestore</h1>
+      </div>
+    </header>
+
+    <div class="stack">
+      <p class="hint">Writes <code>sample-data.json</code> into empty <code>clubs</code> and <code>events</code> collections in Cloud Firestore. Requires an executive account listed in <code>clubExecs/{uid}</code>.</p>
+
+      <div id="status" class="notice notice--info" role="status">
+        <p>Checking Firebase configuration…</p>
+      </div>
+
+      <form id="signin-form" class="card stack-sm" hidden novalidate>
+        <h2 class="section-title">Executive sign-in</h2>
+        <div class="field">
+          <label for="email" class="label">Email</label>
+          <input id="email" name="email" type="email" autocomplete="email" required>
+        </div>
+        <div class="field">
+          <label for="password" class="label">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <button type="submit" class="btn btn--secondary btn--block" id="signin-btn">Sign in</button>
+      </form>
+
+      <div id="actions" class="stack-sm" hidden>
+        <button type="button" class="btn btn--primary btn--block btn--lg" id="seed-btn">Seed sample data into Firestore</button>
+        <button type="button" class="btn btn--text btn--block" id="signout-btn">Sign out</button>
+      </div>
+
+      <a class="btn btn--text" href="../index.html">Back to CampusConnect</a>
+    </div>
+  </main>
+
+  <script type="module">
+    import {
+      isFirebaseConfigured,
+      initFirebase,
+      getCurrentUser,
+      getExecClubs,
+      signInExec,
+      signOutExec,
+      seedSampleData,
+    } from '../js/firebase.js';
+
+    const statusEl = document.getElementById('status');
+    const form = document.getElementById('signin-form');
+    const actions = document.getElementById('actions');
+    const seedBtn = document.getElementById('seed-btn');
+
+    function setStatus(kind, html) {
+      statusEl.className = `notice notice--${kind}`;
+      statusEl.innerHTML = `<p>${html}</p>`;
+    }
+
+    async function refresh() {
+      if (!isFirebaseConfigured()) {
+        setStatus('error', '<code>js/firebase-config.js</code> is still empty. Paste your Firebase web config first, then reload this page.');
+        form.hidden = true;
+        actions.hidden = true;
+        return;
+      }
+
+      try {
+        await initFirebase();
+        const user = getCurrentUser();
+        if (!user || user.isAnonymous) {
+          setStatus('info', 'Sign in with your executive email and password to seed Firestore.');
+          form.hidden = false;
+          actions.hidden = true;
+          return;
+        }
+        const clubs = await getExecClubs(user.uid);
+        form.hidden = true;
+        actions.hidden = false;
+        if (!clubs.length) {
+          setStatus('error', `Signed in as <strong>${user.email}</strong>, but <code>clubExecs/${user.uid}</code> is missing or empty. Add it in Firestore Console first.`);
+          seedBtn.disabled = true;
+        } else {
+          setStatus('success', `Signed in as <strong>${user.email}</strong> (clubs: <code>${clubs.join(', ')}</code>). Ready to seed.`);
+          seedBtn.disabled = false;
+        }
+      } catch (err) {
+        setStatus('error', `Could not connect to Firebase: ${err.message}`);
+      }
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = form.elements.email.value.trim();
+      const password = form.elements.password.value;
+      if (!email || !password) {
+        setStatus('error', 'Enter both email and password.');
+        return;
+      }
+      const btn = document.getElementById('signin-btn');
+      btn.disabled = true;
+      btn.textContent = 'Signing in…';
+      try {
+        await signInExec(email, password);
+        await refresh();
+      } catch (err) {
+        setStatus('error', `Sign-in failed: ${err.message}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Sign in';
+      }
+    });
+
+    seedBtn.addEventListener('click', async () => {
+      seedBtn.disabled = true;
+      seedBtn.textContent = 'Seeding…';
+      try {
+        const res = await fetch('../sample-data.json');
+        if (!res.ok) throw new Error(`sample-data.json returned ${res.status}`);
+        const data = await res.json();
+        const result = await seedSampleData(data);
+        if (result.skipped) {
+          setStatus('info', `Skipped: Firestore already has ${result.clubs} clubs and ${result.events} events.`);
+        } else {
+          setStatus('success', `Seeded ${result.clubs} clubs and ${result.events} events into Firestore.`);
+        }
+      } catch (err) {
+        setStatus('error', `Seeding failed: ${err.message}`);
+      } finally {
+        seedBtn.disabled = false;
+        seedBtn.textContent = 'Seed sample data into Firestore';
+      }
+    });
+
+    document.getElementById('signout-btn').addEventListener('click', async () => {
+      await signOutExec();
+      await refresh();
+    });
+
+    refresh();
+  </script>
+</body>
+</html>

@@ -16,7 +16,13 @@
  * 'campusconnect-v2' (and so on) whenever you edit any file, then reload
  * twice. The activate step below deletes the old cache.
  */
-const CACHE = 'campusconnect-v19';
+const CACHE = 'campusconnect-v20';
+
+const FIREBASE_SDK_URLS = [
+  'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js',
+  'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js',
+  'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js',
+];
 
 /** Files the app needs to start offline. Keep this list in sync with the project. */
 const APP_SHELL = [
@@ -29,6 +35,8 @@ const APP_SHELL = [
   'js/pwa.js',
   'js/store.js',
   'js/data.js',
+  'js/firebase-config.js',
+  'js/firebase.js',
   'js/utils.js',
   'js/recommend.js',
   'js/calendar.js',
@@ -115,7 +123,10 @@ const APP_SHELL = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE)
-      .then((cache) => cache.addAll(APP_SHELL.map((url) => new Request(url, { cache: 'reload' }))))
+      .then(async (cache) => {
+        await cache.addAll(APP_SHELL.map((url) => new Request(url, { cache: 'reload' })));
+        await Promise.allSettled(FIREBASE_SDK_URLS.map((url) => cache.add(new Request(url, { mode: 'cors' }))));
+      })
       .then(() => self.skipWaiting()),
   );
 });
@@ -157,7 +168,14 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return; // Google Maps, WhatsApp, etc. go straight to the network
+
+  // Cache pinned Firebase gstatic SDK files for offline use, but never cache
+  // Firestore, Auth, or other external API requests.
+  if (url.origin === 'https://www.gstatic.com' && url.pathname.startsWith('/firebasejs/13.5.1/')) {
+    event.respondWith(cacheFirst(request));
+    return;
+  }
+  if (url.origin !== self.location.origin) return; // Firestore, Auth, Google Maps, WhatsApp go straight to the network
 
   if (url.pathname.endsWith('/sample-data.json')) {
     event.respondWith(networkFirst(request));

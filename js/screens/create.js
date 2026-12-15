@@ -318,7 +318,7 @@ export default {
     }
 
     /* ---------- submit ---------- */
-    form.addEventListener('submit', (e) => {
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const errors = check({ all: true });
       const names = Object.keys(errors);
@@ -338,20 +338,32 @@ export default {
       };
       if (v.tbc) fields.timeNote = 'Time to be confirmed';
 
-      if (editing) {
-        const notes = editEvent(param, fields, v.message);
-        if (notes.length || v.message) {
-          toast(`Update sent to ${plural(current.going, 'student')} who RSVP’d${notes.length ? `: ${notes.join('; ')}` : ''}.`);
-        } else {
-          toast('Changes saved. Nothing students need to be told about changed.', { type: 'info' });
-        }
-        navigate('#/dashboard');
-        return;
-      }
+      const submitBtns = [...main.querySelectorAll('button[type="submit"]')];
+      submitBtns.forEach((b) => { b.disabled = true; b.dataset.label = b.textContent; b.textContent = editing ? 'Sending…' : 'Publishing…'; });
 
-      const ev = publishEvent(fields, clubId);
-      store.update(KEYS.drafts, {}, (all) => { delete all[clubId]; });
-      showSuccess(ev);
+      try {
+        if (editing) {
+          const notes = await editEvent(param, fields, v.message);
+          if (notes.length || v.message) {
+            toast(`Update sent to ${plural(current.going, 'student')} who RSVP’d${notes.length ? `: ${notes.join('; ')}` : ''}.`);
+          } else {
+            toast('Changes saved. Nothing students need to be told about changed.', { type: 'info' });
+          }
+          navigate('#/dashboard');
+          return;
+        }
+
+        const ev = await publishEvent(fields, clubId);
+        store.update(KEYS.drafts, {}, (all) => { delete all[clubId]; });
+        showSuccess(ev);
+      } catch (err) {
+        console.error('Event save failed:', err);
+        submitBtns.forEach((b) => { b.disabled = false; b.textContent = b.dataset.label || (editing ? 'Save and send update' : 'Publish'); });
+        summary.hidden = false;
+        summary.innerHTML = `${icons.alert}<p>Could not save to the server. ${esc(err.message || 'Check your connection and try again.')}</p>`;
+        summary.focus();
+        toast('Could not save event. Try again.', { type: 'error' });
+      }
     });
 
     /* ---------- success screen ---------- */

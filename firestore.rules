@@ -1,0 +1,479 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures:
+//
+// Collection: clubs
+// Document ID: clubId (e.g., "writers", "tech")
+// Fields:
+//   - id: string (optional, 1..60 chars) - club slug
+//   - name: string (required, 1..120 chars) - display name
+//   - category: string (required, 1..60 chars) - primary category
+//   - description: string (required, 1..1000 chars) - club summary
+//   - type: string (optional/nullable, 1..40 chars) - e.g. "department"
+//   - members: int (optional/nullable, 0..100000) - approximate member count
+//   - meets: string (optional/nullable, 1..160 chars) - meeting schedule
+//   - howToJoin: string (optional/nullable, 1..300 chars) - joining instructions
+//   - createdAt: timestamp or ISO string (optional)
+//   - createdBy: string (optional, 1..128 chars) - exec UID
+//
+// Collection: events
+// Document ID: eventId (auto-ID or seeded slug like "e01")
+// Fields:
+//   - id: string (optional, 1..60 chars) - event slug
+//   - title: string (required, 3..120 chars) - event title
+//   - clubId: string (required, immutable after create, 1..60 chars) - owning club
+//   - date: string (required, YYYY-MM-DD, 10 chars) - event date
+//   - start: string or null (optional, HH:MM) - start time
+//   - end: string or null (optional, HH:MM) - end time
+//   - timeNote: string or null (optional, 0..120 chars) - e.g. "Time to be confirmed"
+//   - venue: string (required, 1..120 chars) - campus location
+//   - cost: string or null (optional, 0..80 chars) - entry cost
+//   - bring: string or null (optional, 0..160 chars) - items to bring
+//   - description: string (required, 1..1500 chars) - event details
+//   - tags: list<string> (required, 1..5 items, each 1..40 chars) - interest categories
+//   - subTags: list<string> (optional, 0..8 items, each 1..40 chars) - sub-categories
+//   - capacity: int or null (required >= 1 on create, 0..10000) - max attendees
+//   - rsvpCount: int (required, >= 0 && <= 100000, managed via RSVP transaction)
+//   - poster: string or null (optional, 1..200 chars) - relative poster path or https URL
+//   - featured: bool (optional) - featured flag
+//   - posterShift: number (optional, 0..100) - poster crop offset
+//   - createdBy: string (required on create, immutable, 1..128 chars) - creator UID
+//   - createdAt: timestamp or ISO string (optional, immutable if set)
+//   - updatedAt: timestamp or ISO string (optional)
+//   - updatedBy: string (optional, 1..128 chars)
+//   - message: string or null (optional, 0..300 chars)
+//   - updateMessage: string or null (optional, 0..300 chars)
+//   - updateNotes: list<string> (optional, 0..10 items, each 1..200 chars)
+//   - update: map (optional/nullable) - { notes, message, updatedAt }
+//
+// Subcollection: events/{eventId}/rsvps
+// Document ID: uid (matches request.auth.uid)
+// Fields:
+//   - uid: string (required, immutable, == document uid)
+//   - eventId: string (optional, == parent eventId, 1..60 chars)
+//   - studentId: string (optional, 1..40 chars)
+//   - createdAt: timestamp or ISO string (optional)
+//
+// Subcollection: users/{uid}/follows
+// Document ID: clubId
+// Fields:
+//   - clubId: string (optional, immutable if set, == document clubId, 1..60 chars)
+//   - createdAt: timestamp or ISO string (optional, immutable if set)
+//   - followedAt: timestamp or ISO string (optional)
+//
+// Collection: clubExecs
+// Document ID: uid (admin-managed in Firebase Console; no client writes)
+// Fields:
+//   - clubs: list<string> - clubIds this executive can manage
+//
+// Collection: meta
+// Document ID: "seeded"
+// Fields:
+//   - seeded: bool (optional)
+//   - seededAt: timestamp or ISO string (optional)
+//   - seededBy: string (optional, == request.auth.uid)
+//   - clubsCount: int (optional, 0..1000)
+//   - eventsCount: int (optional, 0..1000)
+//   - version: int or string (optional)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated (including anonymous auth)
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if user owns the resource (for user-owned documents)
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Verify UID hasn't been tampered with on create
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    // Ensure uid field is not modified on update
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    // Validate required fields exist
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate that the document contains only the allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate that immutable fields have not changed on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate string length on request.resource.data
+    function validStringLength(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+        request.resource.data[field].size() >= minLen &&
+        request.resource.data[field].size() <= maxLen;
+    }
+
+    // Validate optional or nullable string on a data map
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is string &&
+         data[field].size() >= minLen &&
+         data[field].size() <= maxLen);
+    }
+
+    // Validate timestamp or ISO 8601 date-time string
+    function isValidTimestampOrIso(val) {
+      return val is timestamp ||
+        (val is string && val.size() >= 10 && val.size() <= 40);
+    }
+
+    // Validate optional timestamp or ISO string on a data map
+    function isValidOptionalTime(data, field) {
+      return !(field in data) ||
+        data[field] == null ||
+        isValidTimestampOrIso(data[field]);
+    }
+
+    // Check if authenticated user is listed as an executive in clubExecs/{uid}
+    function isAnyExec() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/clubExecs/$(request.auth.uid));
+    }
+
+    // Check if authenticated user is an executive for the specified clubId
+    function isClubExec(clubId) {
+      return isAnyExec() &&
+        clubId is string &&
+        get(/databases/$(database)/documents/clubExecs/$(request.auth.uid)).data.clubs is list &&
+        clubId in get(/databases/$(database)/documents/clubExecs/$(request.auth.uid)).data.clubs;
+    }
+
+    // Check if authenticated user is an executive for the parent event's club
+    function isEventClubExec(eventId) {
+      return isAnyExec() &&
+        exists(/databases/$(database)/documents/events/$(eventId)) &&
+        isClubExec(get(/databases/$(database)/documents/events/$(eventId)).data.clubId);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidClub(data) {
+      return hasOnlyAllowedFields([
+          'id', 'name', 'category', 'description', 'type',
+          'members', 'meets', 'howToJoin', 'createdAt', 'createdBy'
+        ]) &&
+        hasRequiredFields(['name', 'category', 'description']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 1000 &&
+        isValidOptionalString(data, 'id', 1, 60) &&
+        isValidOptionalString(data, 'type', 1, 40) &&
+        isValidOptionalString(data, 'meets', 1, 160) &&
+        isValidOptionalString(data, 'howToJoin', 1, 300) &&
+        isValidOptionalString(data, 'createdBy', 1, 128) &&
+        isValidOptionalTime(data, 'createdAt') &&
+        (!('members' in data) || data.members == null ||
+          (data.members is int && data.members >= 0 && data.members <= 100000));
+    }
+
+    // Deep inspection for event category tags (1..5 strings)
+    function isValidTagList(tags) {
+      return tags is list &&
+        tags.size() >= 1 && tags.size() <= 5 &&
+        (tags.size() < 1 || (tags[0] is string && tags[0].size() >= 1 && tags[0].size() <= 40)) &&
+        (tags.size() < 2 || (tags[1] is string && tags[1].size() >= 1 && tags[1].size() <= 40)) &&
+        (tags.size() < 3 || (tags[2] is string && tags[2].size() >= 1 && tags[2].size() <= 40)) &&
+        (tags.size() < 4 || (tags[3] is string && tags[3].size() >= 1 && tags[3].size() <= 40)) &&
+        (tags.size() < 5 || (tags[4] is string && tags[4].size() >= 1 && tags[4].size() <= 40));
+    }
+
+    // Deep inspection for optional subTags (0..8 strings)
+    function isValidSubTags(data) {
+      return !('subTags' in data) || data.subTags == null || (
+        data.subTags is list &&
+        data.subTags.size() <= 8 &&
+        (data.subTags.size() < 1 || (data.subTags[0] is string && data.subTags[0].size() >= 1 && data.subTags[0].size() <= 40)) &&
+        (data.subTags.size() < 2 || (data.subTags[1] is string && data.subTags[1].size() >= 1 && data.subTags[1].size() <= 40)) &&
+        (data.subTags.size() < 3 || (data.subTags[2] is string && data.subTags[2].size() >= 1 && data.subTags[2].size() <= 40)) &&
+        (data.subTags.size() < 4 || (data.subTags[3] is string && data.subTags[3].size() >= 1 && data.subTags[3].size() <= 40)) &&
+        (data.subTags.size() < 5 || (data.subTags[4] is string && data.subTags[4].size() >= 1 && data.subTags[4].size() <= 40)) &&
+        (data.subTags.size() < 6 || (data.subTags[5] is string && data.subTags[5].size() >= 1 && data.subTags[5].size() <= 40)) &&
+        (data.subTags.size() < 7 || (data.subTags[6] is string && data.subTags[6].size() >= 1 && data.subTags[6].size() <= 40)) &&
+        (data.subTags.size() < 8 || (data.subTags[7] is string && data.subTags[7].size() >= 1 && data.subTags[7].size() <= 40))
+      );
+    }
+
+    // Deep inspection for updateNotes list (0..6 strings)
+    function isValidNotesList(notes) {
+      return notes is list &&
+        notes.size() <= 6 &&
+        (notes.size() < 1 || (notes[0] is string && notes[0].size() >= 1 && notes[0].size() <= 200)) &&
+        (notes.size() < 2 || (notes[1] is string && notes[1].size() >= 1 && notes[1].size() <= 200)) &&
+        (notes.size() < 3 || (notes[2] is string && notes[2].size() >= 1 && notes[2].size() <= 200)) &&
+        (notes.size() < 4 || (notes[3] is string && notes[3].size() >= 1 && notes[3].size() <= 200)) &&
+        (notes.size() < 5 || (notes[4] is string && notes[4].size() >= 1 && notes[4].size() <= 200)) &&
+        (notes.size() < 6 || (notes[5] is string && notes[5].size() >= 1 && notes[5].size() <= 200));
+    }
+
+    function isValidUpdateMap(data) {
+      return !('update' in data) || data.update == null || (
+        data.update is map &&
+        data.update.keys().hasOnly(['notes', 'message', 'updatedAt']) &&
+        (!('notes' in data.update) || isValidNotesList(data.update.notes)) &&
+        isValidOptionalString(data.update, 'message', 0, 300) &&
+        isValidOptionalTime(data.update, 'updatedAt')
+      );
+    }
+
+    function isValidTimeStr(data, field) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is string && data[field].matches('^([01]\\d|2[0-3]):[0-5]\\d$'));
+    }
+
+    function isValidPoster(data) {
+      return !('poster' in data) ||
+        data.poster == null ||
+        (data.poster is string &&
+         data.poster.size() >= 1 &&
+         data.poster.size() <= 200 &&
+         (data.poster.matches('^posters/[a-zA-Z0-9._-]+\\.(png|jpg|jpeg|webp|svg)$') ||
+          data.poster.matches('^https://.*')));
+    }
+
+    function isValidEvent(data) {
+      return hasOnlyAllowedFields([
+          'id', 'title', 'clubId', 'date', 'start', 'end', 'timeNote',
+          'venue', 'cost', 'bring', 'description', 'tags', 'subTags',
+          'capacity', 'rsvpCount', 'poster', 'featured', 'posterShift',
+          'createdBy', 'createdAt', 'updatedAt', 'updatedBy',
+          'message', 'updateMessage', 'updateNotes', 'update'
+        ]) &&
+        hasRequiredFields([
+          'title', 'clubId', 'date', 'venue', 'description', 'tags',
+          'rsvpCount', 'createdBy'
+        ]) &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+        data.clubId is string && data.clubId.size() >= 1 && data.clubId.size() <= 60 &&
+        data.date is string && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        isValidTimeStr(data, 'start') &&
+        isValidTimeStr(data, 'end') &&
+        isValidOptionalString(data, 'timeNote', 0, 120) &&
+        data.venue is string && data.venue.size() >= 1 && data.venue.size() <= 120 &&
+        isValidOptionalString(data, 'cost', 0, 80) &&
+        isValidOptionalString(data, 'bring', 0, 160) &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 1500 &&
+        isValidTagList(data.tags) &&
+        isValidSubTags(data) &&
+        (!('capacity' in data) || data.capacity == null ||
+          (data.capacity is int && data.capacity >= 0 && data.capacity <= 10000)) &&
+        data.rsvpCount is int && data.rsvpCount >= 0 && data.rsvpCount <= 100000 &&
+        isValidPoster(data) &&
+        (!('featured' in data) || data.featured is bool) &&
+        (!('posterShift' in data) || data.posterShift == null ||
+          (data.posterShift is number && data.posterShift >= 0 && data.posterShift <= 100)) &&
+        isValidOptionalString(data, 'id', 1, 60) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        isValidOptionalTime(data, 'createdAt') &&
+        isValidOptionalTime(data, 'updatedAt') &&
+        isValidOptionalString(data, 'updatedBy', 1, 128) &&
+        isValidOptionalString(data, 'message', 0, 300) &&
+        isValidOptionalString(data, 'updateMessage', 0, 300) &&
+        (!('updateNotes' in data) || data.updateNotes == null || isValidNotesList(data.updateNotes)) &&
+        isValidUpdateMap(data);
+    }
+
+    function isValidRsvp(data, eventId, uid) {
+      return hasOnlyAllowedFields(['uid', 'eventId', 'studentId', 'createdAt']) &&
+        hasRequiredFields(['uid']) &&
+        data.uid is string && data.uid == uid &&
+        (!('eventId' in data) || (data.eventId is string && data.eventId == eventId && data.eventId.size() <= 60)) &&
+        isValidOptionalString(data, 'studentId', 1, 40) &&
+        isValidOptionalTime(data, 'createdAt');
+    }
+
+    function isValidFollow(data, clubId) {
+      return hasOnlyAllowedFields(['clubId', 'createdAt', 'followedAt']) &&
+        (!('clubId' in data) || (data.clubId is string && data.clubId == clubId && data.clubId.size() >= 1 && data.clubId.size() <= 60)) &&
+        isValidOptionalTime(data, 'createdAt') &&
+        isValidOptionalTime(data, 'followedAt');
+    }
+
+    function isValidSeedMeta(data) {
+      return hasOnlyAllowedFields([
+          'seeded', 'seededAt', 'seededBy', 'clubsCount', 'eventsCount', 'version'
+        ]) &&
+        (!('seeded' in data) || data.seeded is bool) &&
+        isValidOptionalTime(data, 'seededAt') &&
+        (!('seededBy' in data) || (data.seededBy is string && data.seededBy == request.auth.uid)) &&
+        (!('clubsCount' in data) || (data.clubsCount is int && data.clubsCount >= 0 && data.clubsCount <= 1000)) &&
+        (!('eventsCount' in data) || (data.eventsCount is int && data.eventsCount >= 0 && data.eventsCount <= 1000)) &&
+        (!('version' in data) || data.version is int ||
+          (data.version is string && data.version.size() >= 1 && data.version.size() <= 40));
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Support collectionGroup('rsvps') queries filtered by where('uid', '==', request.auth.uid)
+    match /{path=**}/rsvps/{uid} {
+      allow read: if isAuthenticated() && resource.data.uid == request.auth.uid;
+    }
+
+    // Clubs: readable by any signed-in user; seedable once by an exec before meta/seeded exists
+    match /clubs/{clubId} {
+      allow read: if isAuthenticated();
+      allow create: if isAnyExec() &&
+        !exists(/databases/$(database)/documents/meta/seeded) &&
+        !exists(/databases/$(database)/documents/clubs/$(clubId)) &&
+        isValidClub(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // Events: readable by any signed-in user; created/edited by club execs or seeded once;
+    // students can atomically update rsvpCount by +/-1 alongside their RSVP doc
+    match /events/{eventId} {
+      allow read: if isAuthenticated();
+
+      allow create: if isValidEvent(request.resource.data) &&
+        request.resource.data.createdBy == request.auth.uid &&
+        (
+          (
+            isClubExec(request.resource.data.clubId) &&
+            request.resource.data.rsvpCount == 0 &&
+            request.resource.data.capacity is int &&
+            request.resource.data.capacity >= 1
+          ) ||
+          (
+            isAnyExec() &&
+            !exists(/databases/$(database)/documents/meta/seeded) &&
+            !exists(/databases/$(database)/documents/events/$(eventId)) &&
+            request.resource.data.rsvpCount is int &&
+            request.resource.data.rsvpCount >= 0
+          )
+        );
+
+      allow update: if isValidEvent(request.resource.data) &&
+        (
+          // Case A: Club executive editing event details
+          (
+            isClubExec(resource.data.clubId) &&
+            request.resource.data.clubId == resource.data.clubId &&
+            request.resource.data.createdBy == resource.data.createdBy &&
+            request.resource.data.rsvpCount == resource.data.rsvpCount &&
+            (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt) &&
+            (!('capacity' in request.resource.data) ||
+              request.resource.data.capacity == null ||
+              (request.resource.data.capacity is int &&
+               request.resource.data.capacity >= resource.data.rsvpCount))
+          ) ||
+          // Case B: Student RSVP counter transaction (+/-1)
+          (
+            isAuthenticated() &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rsvpCount']) &&
+            request.resource.data.rsvpCount is int &&
+            (
+              (
+                request.resource.data.rsvpCount == resource.data.rsvpCount + 1 &&
+                !exists(/databases/$(database)/documents/events/$(eventId)/rsvps/$(request.auth.uid)) &&
+                existsAfter(/databases/$(database)/documents/events/$(eventId)/rsvps/$(request.auth.uid)) &&
+                (!(resource.data.capacity is int) ||
+                  resource.data.capacity <= 0 ||
+                  request.resource.data.rsvpCount <= resource.data.capacity)
+              ) ||
+              (
+                request.resource.data.rsvpCount == resource.data.rsvpCount - 1 &&
+                request.resource.data.rsvpCount >= 0 &&
+                exists(/databases/$(database)/documents/events/$(eventId)/rsvps/$(request.auth.uid)) &&
+                !existsAfter(/databases/$(database)/documents/events/$(eventId)/rsvps/$(request.auth.uid))
+              )
+            )
+          )
+        );
+
+      allow delete: if false;
+
+      // Per-user RSVP subcollection under each event
+      match /rsvps/{uid} {
+        allow read: if isAuthenticated() &&
+          (
+            request.auth.uid == uid ||
+            (resource != null && resource.data.uid == request.auth.uid) ||
+            isEventClubExec(eventId)
+          );
+
+        allow create: if isOwner(uid) &&
+          uidUnchanged() &&
+          isValidRsvp(request.resource.data, eventId, uid) &&
+          exists(/databases/$(database)/documents/events/$(eventId)) &&
+          !exists(/databases/$(database)/documents/events/$(eventId)/rsvps/$(uid)) &&
+          getAfter(/databases/$(database)/documents/events/$(eventId)).data.rsvpCount ==
+            get(/databases/$(database)/documents/events/$(eventId)).data.rsvpCount + 1;
+
+        allow update: if false;
+
+        allow delete: if isOwner(uid) &&
+          exists(/databases/$(database)/documents/events/$(eventId)) &&
+          exists(/databases/$(database)/documents/events/$(eventId)/rsvps/$(uid)) &&
+          getAfter(/databases/$(database)/documents/events/$(eventId)).data.rsvpCount ==
+            get(/databases/$(database)/documents/events/$(eventId)).data.rsvpCount - 1;
+      }
+    }
+
+    // Per-user followed clubs (private to the signed-in user)
+    match /users/{uid}/follows/{clubId} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) &&
+        isValidFollow(request.resource.data, clubId);
+      allow update: if isOwner(uid) &&
+        isValidFollow(request.resource.data, clubId) &&
+        areImmutableFieldsUnchanged(['clubId', 'createdAt']);
+      allow delete: if isOwner(uid);
+    }
+
+    // Executive role mapping (readable only by owner; managed only in Firebase Console)
+    match /clubExecs/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
+
+    // Seeding lock metadata
+    match /meta/{docId} {
+      allow read: if isAuthenticated();
+      allow create: if docId == 'seeded' &&
+        isAnyExec() &&
+        !exists(/databases/$(database)/documents/meta/seeded) &&
+        isValidSeedMeta(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // Default deny for everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

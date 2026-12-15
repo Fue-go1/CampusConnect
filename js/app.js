@@ -11,7 +11,8 @@
  *   { title, roles?, keepOnSync?, render(main, ctx) }
  * render() may return a cleanup function that runs when leaving the screen.
  */
-import { loadData, getEvent, getClub } from './data.js';
+import { loadData, getEvent, getEvents, getClub, onRemoteUpdate } from './data.js';
+import { isFirebaseConfigured } from './firebase-config.js';
 import * as store from './store.js';
 import { KEYS } from './store.js';
 import { renderNav } from './components/layout.js';
@@ -67,12 +68,15 @@ export function navigate(hash, { replace = false } = {}) {
 /** Screen shown when a student opens an organiser-only screen (or the other way round). */
 function wrongRoleScreen(screen) {
   const needsExec = screen.roles.includes('exec');
+  const liveAuth = isFirebaseConfigured() && !store.isDemoMode();
   main.innerHTML = `
     <header class="screen-header"><div class="screen-header__text">
       <h1 class="screen-title" tabindex="-1">${needsExec ? 'For club executives' : 'Student screen'}</h1></div></header>
     <div class="stack">
       <p class="notice notice--info">${needsExec
-        ? 'This screen is for club executives. Switch your role on the Profile screen to post and manage events.'
+        ? (liveAuth
+          ? 'This screen is for club executives. Sign in with your executive account on the Profile screen to post and manage events.'
+          : 'This screen is for club executives. Switch your role on the Profile screen to post and manage events.')
         : 'This screen is part of the student view.'}</p>
       <a class="btn btn--primary btn--block" href="#/profile">Go to Profile</a>
     </div>`;
@@ -179,6 +183,10 @@ document.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-switch-role]');
   if (!btn) return;
   const role = btn.dataset.switchRole;
+  if (role === 'exec' && !store.canUseExec()) {
+    navigate('#/profile');
+    return;
+  }
   store.setRole(role);
   toast(role === 'exec' ? 'Switched to Club executive.' : 'Switched to Student view.', { type: 'info' });
   const target = role === 'exec' ? '#/dashboard' : '#/discover';
@@ -263,10 +271,15 @@ window.addEventListener('storage', (e) => {
 /* --------------------------------------------------------------- start */
 
 async function start() {
-  // Optional: open index.html?role=exec&club=arts to start a tab as an organiser.
+  // Optional: open index.html?role=exec&club=arts to start a tab as an organiser (demo/local mode).
   const params = new URLSearchParams(location.search);
-  if (params.get('role') === 'exec' || params.get('role') === 'student') store.setRole(params.get('role'));
-  if (params.get('club')) store.setExecClubId(params.get('club'));
+  const demo = store.isDemoMode();
+  if (!isFirebaseConfigured() || demo) {
+    if (params.get('role') === 'exec' || params.get('role') === 'student') store.setRole(params.get('role'));
+    if (params.get('club')) store.setExecClubId(params.get('club'));
+  } else if (params.get('role') === 'student') {
+    store.setRole('student');
+  }
 
   setupOfflineBanner();
   setupInstallPrompt();
@@ -287,6 +300,35 @@ async function start() {
     document.getElementById('retry').addEventListener('click', start);
     return;
   }
+
+  if (isFirebaseConfigured() && !demo && params.get('role') === 'exec' && store.canUseExec()) {
+    store.setRole('exec');
+    if (params.get('club') && store.getExecAuth().allowedClubs.includes(params.get('club'))) {
+      store.setExecClubId(params.get('club'));
+    }
+  }
+
+  let knownUpdates = new Map(getEvents().map((ev) => [ev.id, ev.update?.updatedAt || null]));
+  onRemoteUpdate((kind) => {
+    if (kind === 'events' && store.getRole() === 'student') {
+      getEvents().forEach((ev) => {
+        const prev = knownUpdates.get(ev.id);
+        const next = ev.update?.updatedAt || null;
+        if (next && prev !== next && (ev.isGoing || ev.isSaved)) {
+          toast(`${ev.title}: ${ev.update.notes.join('; ') || 'new message from the organiser'}`, {
+            type: 'info', action: 'View', onAction: () => navigate(`#/event/${ev.id}`), duration: 9000,
+          });
+        }
+      });
+    }
+    knownUpdates = new Map(getEvents().map((ev) => [ev.id, ev.update?.updatedAt || null]));
+    const screen = ROUTES[currentRoute];
+    if (screen && screen.keepOnSync) {
+      screen.onSync && screen.onSync(kind);
+    } else {
+      refresh();
+    }
+  });
 
   lastSnapshot = snapshotForNotices();
   // Changes made in this tab update the snapshot too, so that only changes

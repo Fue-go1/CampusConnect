@@ -7,6 +7,7 @@
  * Dashboard, Create, Profile.
  */
 import { esc } from '../utils.js';
+import * as store from '../store.js';
 import { icons } from './icons.js';
 
 /**
@@ -86,9 +87,14 @@ export function renderNav(role, currentRoute, execClubName = '') {
           <span class="side-nav__icon" style="-webkit-mask-image:url('${SIDE_ICONS[item.route]}');mask-image:url('${SIDE_ICONS[item.route]}')" aria-hidden="true"></span>
           <span>${esc(SIDE_LABELS[item.route] || item.label)}</span></a></li>`).join('')}</ul>
       </div>
+      ${store.canUseExec() ? `
       <button type="button" class="side-nav__mode" data-switch-role="${role === 'exec' ? 'student' : 'exec'}">
         <span class="side-nav__mode-label">${role === 'exec' ? `Executive · ${esc(execClubName)}` : 'Student mode'}</span>
         <span class="side-nav__mode-action">${role === 'exec' ? 'Switch to student' : 'Switch to club executive'}</span>
-      </button>`;
+      </button>` : `
+      <a class="side-nav__mode" href="#/profile">
+        <span class="side-nav__mode-label">Student mode</span>
+        <span class="side-nav__mode-action">Executive sign-in</span>
+      </a>`}`;
   }
 }
