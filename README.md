@@ -82,7 +82,7 @@ To connect the app to another Firebase project:
 The service worker serves the app from its cache first, so **users keep seeing the old version until the cache name changes**. After editing any file, open `service-worker.js` and change:
 
 ```js
-const CACHE = 'campusconnect-v28';   // -> 'campusconnect-v29', 'campusconnect-v30', ...
+const CACHE = 'campusconnect-v30';   // -> 'campusconnect-v31', 'campusconnect-v32', ...
 ```
 
 The next visit installs the new version, deletes the old cache and shows a "new version is ready, Reload" message. If you add or rename a file, also add it to the `APP_SHELL` list in the same file.
