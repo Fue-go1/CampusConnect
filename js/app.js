@@ -17,6 +17,7 @@ import * as store from './store.js';
 import { KEYS } from './store.js';
 import { renderNav } from './components/layout.js';
 import { toast } from './components/toast.js';
+import { initScrollFade } from './components/scrollFade.js';
 import { esc, DESKTOP_QUERY } from './utils.js';
 import { registerServiceWorker, setupInstallPrompt, showIOSInstallHint, setupOfflineBanner } from './pwa.js';
 
@@ -282,6 +283,7 @@ async function start() {
   }
 
   setupOfflineBanner();
+  initScrollFade();
   setupInstallPrompt();
   registerServiceWorker();
   showIOSInstallHint();

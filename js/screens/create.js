@@ -9,6 +9,9 @@
  * - Inline validation next to each field (required fields, end after start,
  *   no past dates, at most 2 categories). Errors appear after a field is
  *   left, and all at once on submit, with focus moved to the first problem.
+ * - Poster (optional): the organiser adds a picture, sees it in the poster
+ *   frame straight away, and can add a moving effect (posterUpload.js,
+ *   posterMotion.js). It can be replaced or removed before saving.
  * - After publishing: success screen with "Share to WhatsApp" and "Copy link".
  * - "Save draft" keeps an unfinished new event for this club on this device
  *   and fills the form with it next time (with Undo-style "Discard").
@@ -23,10 +26,12 @@
  */
 import * as store from '../store.js';
 import { KEYS } from '../store.js';
-import { getClub, getEvent, getRawEvent, publishEvent, editEvent } from '../data.js';
+import { getClub, getEvent, getRawEvent, publishEvent, editEvent, onRemoteUpdate } from '../data.js';
 import { CATEGORIES, esc, todayISO, formatDate, formatTimeRange, appLink, now, plural } from '../utils.js';
 import { screenHeader } from '../components/layout.js';
 import { eventCard, eventMedia, emptyState, featureCard } from '../components/eventCard.js';
+import { preparePoster, POSTER_TYPES } from '../components/posterUpload.js';
+import { POSTER_EFFECTS, hasOwnMotion, initPosterMotion } from '../components/posterMotion.js';
 import { icons } from '../components/icons.js';
 import { toast } from '../components/toast.js';
 import { shareText, copyText } from './event.js';
@@ -50,6 +55,7 @@ function readForm(form) {
     tags: f.getAll('tags'),
     capacity: f.get('capacity') === '' ? NaN : Number(f.get('capacity')),
     message: (f.get('message') || '').trim(),
+    posterEffect: f.get('posterEffect') || null,
   };
 }
 
@@ -170,6 +176,30 @@ export default {
           ${field({ name: 'description', label: 'Description', type: 'textarea', value: v0.description, hint: 'What will happen, and who is it for?', attrs: 'maxlength="500"' })}
           <p class="char-count hint" id="desc-count" aria-live="polite"></p>
 
+          <fieldset class="field poster-field" data-field="poster" aria-describedby="f-poster-hint f-poster-error">
+            <legend class="label">Poster <span class="optional">(optional)</span></legend>
+            <p class="hint" id="f-poster-hint">A JPG, PNG or WebP picture. Portrait flyers fit best. Keep the date and venue in the fields above too, so everyone can read them.</p>
+            <div class="poster-field__row">
+              <div id="poster-frame" class="poster-field__frame"></div>
+              <div class="poster-field__controls">
+                <label class="btn btn--secondary poster-field__pick">
+                  <input type="file" id="f-poster" accept="${POSTER_TYPES.join(',')}" aria-describedby="f-poster-hint f-poster-error">
+                  ${icons.upload}<span id="poster-pick-label">Add a picture</span>
+                </label>
+                <button type="button" class="btn btn--text" id="poster-remove" hidden>Remove picture</button>
+              </div>
+            </div>
+            <p class="sr-only" id="poster-status" role="status"></p>
+            <p class="field-error" id="f-poster-error" role="alert" hidden></p>
+            <fieldset class="poster-field__effects" id="poster-effects" hidden>
+              <legend class="label">Animation</legend>
+              <div class="segmented">
+                ${[['', 'None'], ...Object.entries(POSTER_EFFECTS)].map(([value, name]) => `<label class="segmented__item"><input type="radio" name="posterEffect" value="${value}" ${(v0.posterEffect || '') === value ? 'checked' : ''}><span>${esc(name)}</span></label>`).join('')}
+              </div>
+              <p class="hint">Plays on the event page, where students can pause it.</p>
+            </fieldset>
+          </fieldset>
+
           ${editing ? field({ name: 'message', label: 'Message to attendees', type: 'textarea', required: false, hint: 'Optional. Shown with the update, e.g. “The lab is being cleaned, so we moved.”', attrs: 'maxlength="200"' }) : ''}
 
           <div class="sticky-cta create-bar mobile-only">
@@ -194,6 +224,72 @@ export default {
     const touched = new Set();
     const minCapacity = editing ? current.going : 0;
 
+    /* ---------- poster ---------- */
+    // image: undefined = unchanged, null = removed, Blob = new picture.
+    const poster = { image: undefined, url: current?.poster || null, ownUrl: null, busy: false };
+    const hasPoster = () => Boolean(poster.image === undefined ? current?.poster || raw?.poster : poster.image);
+    let stopMotion = () => {};
+    const drawPoster = () => {
+      const v = readForm(form);
+      const shown = { title: v.title || 'your event', tags: v.tags, poster: poster.url, posterEffect: v.posterEffect };
+      stopMotion();
+      const frame = main.querySelector('#poster-frame');
+      frame.innerHTML = eventMedia(shown, 'poster-field__media', { animate: true, detail: true });
+      stopMotion = initPosterMotion(frame);
+      main.querySelector('#poster-pick-label').textContent = hasPoster() ? 'Change picture' : 'Add a picture';
+      main.querySelector('#poster-remove').hidden = !hasPoster();
+      // Posters with their own animation keep it, so there is nothing to choose.
+      main.querySelector('#poster-effects').hidden = !hasPoster() || hasOwnMotion(poster.url);
+    };
+    const setPoster = (image) => {
+      if (poster.ownUrl) URL.revokeObjectURL(poster.ownUrl);
+      poster.image = image;
+      poster.ownUrl = image ? URL.createObjectURL(image) : null;
+      poster.url = poster.ownUrl;
+      drawPoster();
+      drawPreview();
+    };
+    // An uploaded picture may still be downloading when the form opens.
+    const stopListening = onRemoteUpdate((kind) => {
+      if (kind !== 'posters' || poster.url || poster.image !== undefined || !form.isConnected) return;
+      poster.url = getEvent(param)?.poster || null;
+      drawPoster();
+      drawPreview();
+    });
+    const posterInput = main.querySelector('#f-poster');
+    const posterError = (msg) => {
+      const el = main.querySelector('#f-poster-error');
+      el.hidden = !msg;
+      el.innerHTML = msg ? `${icons.alert}<span>${esc(msg)}</span>` : '';
+    };
+    posterInput.addEventListener('change', async () => {
+      const file = posterInput.files[0];
+      posterInput.value = ''; // so the same file can be chosen again
+      if (!file || poster.busy) return;
+      const status = main.querySelector('#poster-status');
+      poster.busy = true;
+      posterError('');
+      main.querySelector('#poster-pick-label').textContent = 'Preparing…';
+      try {
+        const image = await preparePoster(file);
+        if (!form.isConnected) return;
+        setPoster(image);
+        status.textContent = 'Picture added. It is shown in the preview.';
+      } catch (err) {
+        if (!form.isConnected) return;
+        drawPoster();
+        posterError(err.message);
+      } finally {
+        poster.busy = false;
+      }
+    });
+    main.querySelector('#poster-remove').addEventListener('click', () => {
+      setPoster(null);
+      posterError('');
+      main.querySelector('#poster-status').textContent = 'Picture removed.';
+      posterInput.focus();
+    });
+
     /* ---------- live preview ---------- */
     const drawPreview = () => {
       const v = readForm(form);
@@ -212,7 +308,7 @@ export default {
         cost: v.cost,
         bring: v.bring,
         description: v.description || 'Your description will appear here.',
-        poster: current?.poster,
+        poster: poster.url,
         going: current ? current.going : 0,
         capacity: v.capacity || null,
       };
@@ -286,7 +382,9 @@ export default {
     });
 
     form.addEventListener('input', (e) => {
+      if (e.target === posterInput) return; // handled by its own change event
       if (e.target.name === 'tags') { touched.add('tags'); limitTags(); }
+      if (e.target.name === 'tags' || e.target.name === 'posterEffect') drawPoster();
       drawPreview();
       // Once a field has an error, re-check it as the user types so the
       // message disappears as soon as the problem is fixed.
@@ -294,18 +392,21 @@ export default {
     });
     form.addEventListener('focusout', (e) => {
       const name = e.target.name;
-      if (!name || name === 'tbc' || name === 'message') return;
+      if (!name || name === 'tbc' || name === 'message' || name === 'posterEffect') return;
       touched.add(name);
       if (name === 'start' || name === 'end') { touched.add('start'); touched.add('end'); }
       check();
     });
 
+    drawPoster();
     drawPreview();
 
     /* ---------- drafts ---------- */
     main.querySelectorAll('[data-save-draft]').forEach((btn) => btn.addEventListener('click', () => {
       store.update(KEYS.drafts, {}, (all) => { all[clubId] = readForm(form); });
-      toast('Draft saved on this device. It will be here next time you create an event.');
+      toast(poster.image
+        ? 'Draft saved on this device, without the picture. Add the picture again when you publish.'
+        : 'Draft saved on this device. It will be here next time you create an event.');
     }));
     if (draft) {
       toast('Your saved draft is back in the form.', {
@@ -331,19 +432,26 @@ export default {
         return;
       }
       summary.hidden = true;
+      if (poster.busy) {
+        toast('Your picture is still being prepared. Try again in a moment.', { type: 'info' });
+        return;
+      }
       const v = readForm(form);
       const fields = {
         title: v.title, date: v.date, start: v.start, end: v.end, venue: v.venue,
         cost: v.cost, bring: v.bring, description: v.description, tags: v.tags, capacity: v.capacity,
       };
       if (v.tbc) fields.timeNote = 'Time to be confirmed';
+      // The choice only applies while there is a picture without its own animation.
+      const effect = hasPoster() && !hasOwnMotion(poster.url) ? v.posterEffect : null;
+      if (effect || raw?.posterEffect) fields.posterEffect = effect;
 
       const submitBtns = [...main.querySelectorAll('button[type="submit"]')];
       submitBtns.forEach((b) => { b.disabled = true; b.dataset.label = b.textContent; b.textContent = editing ? 'Sending…' : 'Publishing…'; });
 
       try {
         if (editing) {
-          const notes = await editEvent(param, fields, v.message);
+          const notes = await editEvent(param, fields, v.message, poster.image);
           if (notes.length || v.message) {
             toast(`Update sent to ${plural(current.going, 'student')} who RSVP’d${notes.length ? `: ${notes.join('; ')}` : ''}.`);
           } else {
@@ -353,7 +461,7 @@ export default {
           return;
         }
 
-        const ev = await publishEvent(fields, clubId);
+        const ev = await publishEvent(fields, clubId, poster.image);
         store.update(KEYS.drafts, {}, (all) => { delete all[clubId]; });
         showSuccess(ev);
       } catch (err) {
@@ -368,6 +476,7 @@ export default {
 
     /* ---------- success screen ---------- */
     function showSuccess(raw) {
+      stopMotion();
       const ev = getEvent(raw.id);
       const url = appLink(`#/event/${ev.id}`);
       const text = `${shareText(ev)}\n${url}`;
@@ -389,5 +498,11 @@ export default {
       main.querySelector('#copy-link').addEventListener('click', () => copyText(text, 'Link copied. Paste it into WhatsApp or Instagram.'));
       main.querySelector('#create-another').addEventListener('click', () => navigate('#/create', { replace: true }));
     }
+
+    return () => {
+      stopListening();
+      stopMotion();
+      if (poster.ownUrl) URL.revokeObjectURL(poster.ownUrl);
+    };
   },
 };

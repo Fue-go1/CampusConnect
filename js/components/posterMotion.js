@@ -11,6 +11,9 @@
  *  - Hackathon Kick-off: columns of code fall like rain (8 s loop)
  *  - Christmas Carols and Karaoke: lights drift and fade in and out (8 s loop)
  *
+ * Posters uploaded by club executives can use the last two as an effect
+ * (POSTER_EFFECTS): drifting lights or code rain over their own picture.
+ *
  * How it works: the flat poster PNG is shown as usual. On top sits a "stage"
  * in the poster's own 800 x 1030 coordinates (scaled to fit), holding only
  * the moving parts plus a small patch of background that hides their
@@ -329,19 +332,33 @@ const POSTERS = {
   'posters/christmas-carols-karaoke.png': carols,
 };
 
+/** Effects an executive can add to an uploaded poster (saved as ev.posterEffect). */
+export const POSTER_EFFECTS = { lights: 'Drifting lights', rain: 'Code rain' };
+const SPECS = { ...POSTERS, 'effect:lights': carols, 'effect:rain': hackathon };
+
+/** True if this poster has its own animation from Figma. */
+export const hasOwnMotion = (poster) => Boolean(POSTERS[poster]);
+
+/** Which animation this event's poster uses: its own, the chosen effect, or ''. */
+export function motionKey(ev) {
+  if (!ev?.poster) return '';
+  if (POSTERS[ev.poster]) return ev.poster;
+  return Object.hasOwn(POSTER_EFFECTS, ev.posterEffect || '') ? `effect:${ev.posterEffect}` : '';
+}
+
 /**
  * True if this event's poster has Figma animations. Posters marked
  * detailOnly animate only when { detail: true } (the event detail screen),
  * so the Discover feed keeps motion for the featured events.
  */
 export function hasMotion(ev, { detail = false } = {}) {
-  const spec = ev && POSTERS[ev.poster];
+  const spec = SPECS[motionKey(ev)];
   return Boolean(spec && (!spec.detailOnly || detail));
 }
 
 /** The moving layers for this event's poster ('' if it has none). Decorative, so hidden from screen readers. */
 export function posterStage(ev) {
-  const spec = POSTERS[ev?.poster];
+  const spec = SPECS[motionKey(ev)];
   return spec ? `<div class="aposter__stage" aria-hidden="true">${spec.stage()}</div>` : '';
 }
 
@@ -370,7 +387,7 @@ export function setupPosterMotion(root) {
 
   posters.forEach((poster) => {
     ro?.observe(poster);
-    const spec = POSTERS[poster.dataset.motion];
+    const spec = SPECS[poster.dataset.motion];
     if (!spec || !canAnimate) { anims.set(poster, []); return; }
     const list = spec.animations().map(({ sel, duration, keyframes }) => {
       const el = poster.querySelector(`[data-anim="${sel}"]`);
@@ -395,7 +412,7 @@ export function setupPosterMotion(root) {
     pause: (poster) => each(poster, (a) => a.pause()),
     /** Back to the rest frame, which matches the flat poster. */
     reset: (poster) => {
-      const rest = POSTERS[poster.dataset.motion]?.rest || 0;
+      const rest = SPECS[poster.dataset.motion]?.rest || 0;
       if (rest) fresh.add(poster);
       each(poster, (a) => { a.pause(); a.currentTime = rest; });
     },

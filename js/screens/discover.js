@@ -149,5 +149,4 @@ function renderFeed(main) {
     filters.query = ''; search.value = '';
     draw();
   }));
-  return () => stopMotion();
 }

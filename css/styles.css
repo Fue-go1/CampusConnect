@@ -419,6 +419,54 @@ body:has(.sticky-cta) .toast-region { bottom: calc(var(--nav-h) + var(--safe-bot
 .motion-toggle:focus-visible { outline: 3px solid var(--ink); outline-offset: 1px; box-shadow: 0 0 0 5px #fff; }
 .event-media:not(:has(.poster-img)) .motion-toggle { display: none; }  /* poster failed to load */
 
+/* Poster field on Create / Edit event */
+.poster-field__row { display: flex; gap: var(--space-4); align-items: center; margin-top: var(--space-2); }
+.poster-field__frame { flex: none; width: 150px; }
+.poster-field__media { aspect-ratio: 800 / 1030; border-radius: var(--radius-sm); }
+.poster-field__controls { display: grid; gap: var(--space-2); justify-items: start; }
+.poster-field__pick { position: relative; cursor: pointer; }
+.poster-field__pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.poster-field__pick:focus-within { outline: 3px solid var(--ink); outline-offset: 2px; }
+.poster-field__effects { border: 0; padding: 0; margin: var(--space-4) 0 0; min-width: 0; }
+.poster-field__effects .hint { margin-top: var(--space-2); }
+
+/* Soft fade at the top and bottom of the screen while scrolling
+   (components/scrollFade.js sets the --fade-* values). The layer repeats the
+   page background, so content seems to melt into it. Clicks pass through. */
+.edge-fade {
+  --fade-size: 40px;
+  position: fixed; inset: 0; z-index: 10; overflow: hidden; pointer-events: none; background: var(--bg);
+  --fade-mask:
+    linear-gradient(to bottom, rgb(0 0 0 / calc(0.9 * var(--fade-top, 0))), rgb(0 0 0 / calc(0.45 * var(--fade-top, 0))) 45%, transparent) top / 100% var(--fade-size) no-repeat,
+    linear-gradient(to top, rgb(0 0 0 / calc(0.9 * var(--fade-bottom, 0))), rgb(0 0 0 / calc(0.45 * var(--fade-bottom, 0))) 45%, transparent) left 0 bottom var(--fade-bar, 0px) / 100% var(--fade-size) no-repeat;
+  -webkit-mask: var(--fade-mask); mask: var(--fade-mask);
+}
+/* The event page has its own fade layer, made from its blurred background. */
+body:has(.ebackdrop.edge-fade img) > .edge-fade { display: none; }
+@media (forced-colors: active) { .edge-fade { display: none; } }
+
+/* Event page background: the poster enlarged and blurred, under a wash of the
+   page colour. Text on it uses darker colours to keep at least 4.5:1. */
+.ebackdrop { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+.ebackdrop:not(.edge-fade) { z-index: -1; }
+.ebackdrop img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(36px) brightness(1.3) saturate(1.8); transform: translate(var(--drift-x, 0px), var(--drift-y, 0px)) scale(1.35); }
+@media (hover: hover) and (pointer: fine) { .ebackdrop img { will-change: transform; } }
+.ebackdrop::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to bottom, rgb(249 246 241 / 0.72), rgb(249 246 241 / 0.84)); }
+/* One soft light area behind the text column (not a box per line), so the text
+   stays calm to read while the background moves (backdropParallax.js). */
+.ebackdrop:has(img) ~ .edetail, .ebackdrop:has(img) ~ .ddetail .ddetail__body { position: relative; }
+.ebackdrop:has(img) ~ .edetail::before, .ebackdrop:has(img) ~ .ddetail .ddetail__body::before {
+  content: ''; position: absolute; inset: -12px -20px; z-index: -1; pointer-events: none;
+  background: rgb(255 253 250 / 0.6); border-radius: 32px; filter: blur(16px);
+}
+.ebackdrop:has(img) ~ .edetail::before { inset: 12px 0 0; }
+/* The main actions stay fully visible: the edge fade never covers them. */
+.dactions { position: relative; z-index: 11; }
+.ebackdrop:has(img) ~ * { --muted: #3D3646; --accent-dark: #7E1138; }
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .ebackdrop { display: none; }
+}
+
 /* Tags */
 .tag-list { list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .tag {

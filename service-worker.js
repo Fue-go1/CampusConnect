@@ -16,7 +16,7 @@
  * 'campusconnect-v2' (and so on) whenever you edit any file, then reload
  * twice. The activate step below deletes the old cache.
  */
-const CACHE = 'campusconnect-v20';
+const CACHE = 'campusconnect-v26';
 
 const FIREBASE_SDK_URLS = [
   'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js',
@@ -47,6 +47,9 @@ const APP_SHELL = [
   'js/components/layout.js',
   'js/components/qr.js',
   'js/components/posterMotion.js',
+  'js/components/posterUpload.js',
+  'js/components/scrollFade.js',
+  'js/components/backdropParallax.js',
   'js/screens/setup.js',
   'js/screens/discover.js',
   'js/screens/event.js',
@@ -176,6 +179,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (url.origin !== self.location.origin) return; // Firestore, Auth, Google Maps, WhatsApp go straight to the network
+
+  // Setup pages in tools/ are separate pages, not part of the app shell.
+  if (url.pathname.startsWith(new URL('tools/', self.registration.scope).pathname)) return;
 
   if (url.pathname.endsWith('/sample-data.json')) {
     event.respondWith(networkFirst(request));

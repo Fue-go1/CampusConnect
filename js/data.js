@@ -11,6 +11,7 @@ import * as store from './store.js';
 import { KEYS } from './store.js';
 import { formatDate, formatTimeRange, eventEnd, now } from './utils.js';
 import { isFirebaseConfigured } from './firebase-config.js';
+import { blobToDataUrl } from './components/posterUpload.js';
 
 let base = { clubs: [], events: [] };
 let remoteActive = false;
@@ -36,6 +37,56 @@ function notifyRemote(kind) {
 async function getFirebaseModule() {
   if (!fbMod) fbMod = await import('./firebase.js');
   return fbMod;
+}
+
+/* ----------------------------------------------------- uploaded posters */
+
+const UPLOAD = 'uploads/';
+const posterUrls = new Map(); // posterId -> blob: URL ('' while it is loading)
+
+const isUpload = (poster) => typeof poster === 'string' && poster.startsWith(UPLOAD);
+
+/** Downloads uploaded posters not loaded yet, then asks the screen to redraw. */
+async function loadUploadedPosters() {
+  const ids = base.events.filter((e) => isUpload(e.poster)).map((e) => e.poster.slice(UPLOAD.length))
+    .filter((id) => !posterUrls.has(id));
+  if (!ids.length) return;
+  ids.forEach((id) => posterUrls.set(id, ''));
+  const fb = await getFirebaseModule();
+  const loaded = await Promise.all(ids.map(async (id) => {
+    try {
+      const blob = await fb.fetchPoster(id);
+      if (!blob) return false;
+      posterUrls.set(id, URL.createObjectURL(blob));
+      return true;
+    } catch (err) {
+      console.warn('Poster could not be loaded:', err);
+      posterUrls.delete(id); // try again at the next update
+      return false;
+    }
+  }));
+  if (loaded.some(Boolean)) notifyRemote('posters');
+}
+
+/**
+ * Saves the executive's poster choice and returns the event field for it.
+ * image: a Blob = new picture, null = remove the poster, undefined = no change.
+ */
+async function savePoster(image, clubId) {
+  if (image === undefined) return {};
+  if (image === null) return { poster: null };
+  if (!remoteActive) return { poster: await blobToDataUrl(image) };
+  const fb = await getFirebaseModule();
+  const id = await fb.uploadPoster(image, clubId);
+  posterUrls.set(id, URL.createObjectURL(image));
+  return { poster: UPLOAD + id };
+}
+
+/** Deletes an uploaded picture no event uses any more. A failure only leaves an unused file. */
+async function discardPoster(poster) {
+  if (!remoteActive || !isUpload(poster)) return;
+  const fb = await getFirebaseModule();
+  await fb.deletePoster(poster.slice(UPLOAD.length)).catch((err) => console.warn('Old poster not deleted:', err));
 }
 
 /** Syncs exec auth metadata in store from the current Firebase user. */
@@ -124,7 +175,7 @@ export async function loadData() {
       if (unsubRemote) unsubRemote();
       unsubRemote = fb.watchCollections({
         onClubs: (nextClubs) => { base.clubs = nextClubs; notifyRemote('clubs'); },
-        onEvents: (nextEvents) => { base.events = nextEvents; notifyRemote('events'); },
+        onEvents: (nextEvents) => { base.events = nextEvents; notifyRemote('events'); loadUploadedPosters(); },
         onError: (err) => console.warn('Firestore listener error:', err),
       });
 
@@ -192,6 +243,9 @@ function enrich(raw, edits) {
   const ev = { ...raw, ...(edit ? edit.changes : {}) };
   ev.club = getClub(ev.clubId);
   ev.category = (ev.tags && ev.tags[0]) || 'Arts';
+  ev.hasUpload = isUpload(ev.poster) || String(ev.poster || '').startsWith('data:');
+  if (isUpload(ev.poster)) ev.poster = posterUrls.get(ev.poster.slice(UPLOAD.length)) || null;
+  if (ev.hasUpload) ev.posterShift = 0; // only fits the designed poster it was set for
   ev.isGoing = store.isGoing(ev.id);
   ev.isSaved = store.isSaved(ev.id);
   // Firestore stores total rsvpCount on the event; local mode stores base rsvps + local RSVP.
@@ -245,11 +299,19 @@ export function getClubEvents(clubId) {
   return getEvents().filter((e) => e.clubId === clubId);
 }
 
-/** Saves a new organiser-created event and returns it. */
-export async function publishEvent(fields, clubId) {
+/** Saves a new organiser-created event and returns it. `image`: see savePoster(). */
+export async function publishEvent(formFields, clubId, image) {
+  const poster = await savePoster(image, clubId);
+  const fields = { ...formFields, ...poster };
   if (remoteActive) {
     const fb = await getFirebaseModule();
-    const ev = await fb.createEvent(fields, clubId);
+    let ev;
+    try {
+      ev = await fb.createEvent(fields, clubId);
+    } catch (err) {
+      await discardPoster(poster.poster);
+      throw err;
+    }
     if (!base.events.some((e) => e.id === ev.id)) {
       base.events = [...base.events, ev];
     }
@@ -272,16 +334,25 @@ export async function publishEvent(fields, clubId) {
  * record so we can always tell students exactly what changed.
  * Returns the list of change notes (empty if nothing students need to know).
  */
-export async function editEvent(id, fields, message = '') {
+export async function editEvent(id, formFields, message = '', image) {
   const raw = getRawEvent(id);
   if (!raw) return [];
+  const poster = await savePoster(image, raw.clubId);
+  const fields = { ...formFields, ...poster };
 
   if (remoteActive) {
     const fb = await getFirebaseModule();
     const newNotes = describeChanges(raw, { ...raw, ...fields });
     const prevNotes = raw.update?.notes || raw.updateNotes || [];
     const notes = newNotes.length ? newNotes : prevNotes;
-    const payload = await fb.updateEvent(id, fields, message, notes);
+    let payload;
+    try {
+      payload = await fb.updateEvent(id, fields, message, notes);
+    } catch (err) {
+      await discardPoster(poster.poster);
+      throw err;
+    }
+    if (image !== undefined) await discardPoster(raw.poster);
     base.events = base.events.map((e) => (e.id === id ? { ...e, ...payload } : e));
     return newNotes;
   }
@@ -290,6 +361,9 @@ export async function editEvent(id, fields, message = '') {
   Object.keys(fields).forEach((k) => {
     if (JSON.stringify(fields[k]) !== JSON.stringify(raw[k])) changes[k] = fields[k];
   });
+  // An earlier upload is part of the earlier edit, so keep it unless it was changed now.
+  const earlier = store.get(KEYS.edits, {})[id]?.changes;
+  if (image === undefined && earlier && 'poster' in earlier) changes.poster = earlier.poster;
   store.update(KEYS.edits, {}, (all) => ({
     ...all,
     [id]: { changes, message: message.trim(), updatedAt: new Date().toISOString() },

@@ -31,6 +31,17 @@ function cleanData(obj) {
   return out;
 }
 
+/**
+ * Starts an anonymous visitor session. Signing out triggers this from two
+ * places, so both share one request; two would create two visitors, and an
+ * RSVP could be sent with the wrong one's ID.
+ */
+let visitorSignIn = null;
+function signInVisitor() {
+  visitorSignIn ??= sdk.authMod.signInAnonymously(auth).finally(() => { visitorSignIn = null; });
+  return visitorSignIn;
+}
+
 /** Loads the pinned gstatic modules and initializes App, Auth and Firestore once. */
 export async function initFirebase() {
   if (!isFirebaseConfigured()) return null;
@@ -56,7 +67,7 @@ export async function initFirebase() {
       authMod.onAuthStateChanged(auth, async (user) => {
         if (!user) {
           try {
-            const cred = await authMod.signInAnonymously(auth);
+            const cred = await signInVisitor();
             currentUser = cred.user;
           } catch (err) {
             if (!settled) { settled = true; reject(err); }
@@ -117,9 +128,8 @@ export async function signInExec(email, password) {
 /** Signs out of the exec account and returns to an anonymous visitor session. */
 export async function signOutExec() {
   if (!auth) return null;
-  const { signOut, signInAnonymously } = sdk.authMod;
-  await signOut(auth);
-  const cred = await signInAnonymously(auth);
+  await sdk.authMod.signOut(auth);
+  const cred = await signInVisitor();
   currentUser = cred.user;
   return cred.user;
 }
@@ -279,6 +289,47 @@ export async function updateEvent(eventId, fields, message, notes = []) {
   });
   await updateDoc(doc(db, 'events', eventId), payload);
   return payload;
+}
+
+/* ----------------------------------------------------- uploaded posters */
+
+/*
+ * Uploaded pictures are kept in their own collection (posters/{posterId}), so
+ * the event list stays small. The event stores "uploads/{posterId}". A poster
+ * is never changed: a new picture gets a new id and the old one is deleted.
+ */
+
+/** Saves a prepared poster Blob for a club and returns its id. */
+export async function uploadPoster(blob, clubId) {
+  await initFirebase();
+  const uid = currentUser?.uid;
+  if (!uid || currentUser.isAnonymous) throw new Error('Sign in as a club executive first.');
+  const { collection, doc, setDoc, Bytes } = sdk.fsMod;
+  const ref = doc(collection(db, 'posters'));
+  await setDoc(ref, {
+    clubId,
+    type: blob.type,
+    image: Bytes.fromUint8Array(new Uint8Array(await blob.arrayBuffer())),
+    createdBy: uid,
+    createdAt: new Date().toISOString(),
+  });
+  return ref.id;
+}
+
+/** Reads an uploaded poster as a Blob, or null if it no longer exists. */
+export async function fetchPoster(posterId) {
+  await initFirebase();
+  const { doc, getDoc } = sdk.fsMod;
+  const snap = await getDoc(doc(db, 'posters', posterId));
+  if (!snap.exists()) return null;
+  const { image, type } = snap.data();
+  return new Blob([image.toUint8Array()], { type });
+}
+
+export async function deletePoster(posterId) {
+  await initFirebase();
+  const { doc, deleteDoc } = sdk.fsMod;
+  await deleteDoc(doc(db, 'posters', posterId));
 }
 
 /* ----------------------------------------------------- seeding */

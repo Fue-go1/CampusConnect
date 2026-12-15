@@ -13,7 +13,7 @@
  */
 import { esc, categoryColor, formatWhen, formatDate, formatTime } from '../utils.js';
 import { icons, figIcon } from './icons.js';
-import { hasMotion, posterStage, motionToggle } from './posterMotion.js';
+import { hasMotion, motionKey, posterStage, motionToggle } from './posterMotion.js';
 
 /** Coloured category block, with the category printed on it (not colour alone). */
 export function categoryBlock(ev, extraClass = '') {
@@ -42,7 +42,7 @@ export function eventMedia(ev, extraClass = '', { animate = false, detail = fals
     : '';
   if (animate && hasMotion(ev, { detail })) {
     return `<div class="event-media is-animated ${extraClass}">${block}
-      <div class="aposter" data-motion="${esc(ev.poster)}">${img}${posterStage(ev)}</div>
+      <div class="aposter" data-motion="${esc(motionKey(ev))}">${img}${posterStage(ev)}</div>
       ${motionToggle()}
     </div>`;
   }
@@ -138,7 +138,7 @@ export function linkRow(ev, meta) {
  */
 export function posterThumb(ev, extraClass = '') {
   const cat = ev.category || (ev.tags && ev.tags[0]) || 'Arts';
-  return `<span class="pthumb${ev.featured ? ' pthumb--zoom' : ''} ${extraClass}" style="--cat:${categoryColor(cat)}" aria-hidden="true">${ev.poster ? `<img src="${esc(ev.poster)}" alt="" loading="lazy" data-fallback>` : ''}</span>`;
+  return `<span class="pthumb${ev.featured && !ev.hasUpload ? ' pthumb--zoom' : ''} ${extraClass}" style="--cat:${categoryColor(cat)}" aria-hidden="true">${ev.poster ? `<img src="${esc(ev.poster)}" alt="" loading="lazy" data-fallback>` : ''}</span>`;
 }
 
 /** Friendly empty state with an optional call to action. */

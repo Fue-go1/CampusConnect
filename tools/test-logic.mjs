@@ -10,6 +10,8 @@ import { clashes, recommend, thisWeek } from '../js/recommend.js';
 import { buildICS, googleCalendarLink } from '../js/calendar.js';
 import { setData, getEvents } from '../js/data.js';
 import { validate } from '../js/screens/create.js';
+import { fitPoster, posterFileError } from '../js/components/posterUpload.js';
+import { motionKey } from '../js/components/posterMotion.js';
 
 let failed = 0;
 function check(name, condition) {
@@ -77,6 +79,20 @@ check('time TBC skips time checks', !validate({ ...good, tbc: true, start: null,
 check('three categories rejected', validate({ ...good, tags: ['Tech', 'Arts', 'Music'] }, opts).tags);
 check('no categories rejected', validate({ ...good, tags: [] }, opts).tags);
 check('capacity below RSVPs rejected', validate({ ...good, capacity: 5 }, { ...opts, minCapacity: 10 }).capacity);
+
+/* ---- uploaded posters ---- */
+check('poster-shaped picture fills the frame', fitPoster(1600, 2060).crop);
+check('A4 flyer is shown whole', !fitPoster(2480, 3508).crop);
+const wide = fitPoster(1920, 1080);
+check('landscape picture is shown whole', !wide.crop && wide.picture.w <= 800.01 && wide.picture.h <= 1030.01 && wide.picture.y > 0);
+check('square picture is shown whole', !fitPoster(1080, 1080).crop);
+check('GIF is refused with advice', /still picture/.test(posterFileError({ type: 'image/gif', size: 10 })));
+check('SVG is refused', posterFileError({ type: 'image/svg+xml', size: 10 }));
+check('JPG is accepted', !posterFileError({ type: 'image/jpeg', size: 10 }));
+check('uploaded poster uses the chosen effect', motionKey({ poster: 'blob:x', posterEffect: 'lights' }) === 'effect:lights');
+check('unknown effect is ignored', motionKey({ poster: 'blob:x', posterEffect: 'constructor' }) === '');
+check('no picture means no effect', motionKey({ posterEffect: 'rain' }) === '');
+check('designed poster keeps its own animation', motionKey({ poster: 'posters/open-mic-night.png', posterEffect: 'rain' }) === 'posters/open-mic-night.png');
 
 console.log(failed ? `\n${failed} check(s) failed.` : '\nAll checks passed.');
 process.exit(failed ? 1 : 0);

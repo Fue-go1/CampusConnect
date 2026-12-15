@@ -38,7 +38,9 @@ rules_version = '2';
 //   - subTags: list<string> (optional, 0..8 items, each 1..40 chars) - sub-categories
 //   - capacity: int or null (required >= 1 on create, 0..10000) - max attendees
 //   - rsvpCount: int (required, >= 0 && <= 100000, managed via RSVP transaction)
-//   - poster: string or null (optional, 1..200 chars) - relative poster path or https URL
+//   - poster: string or null (optional, 1..200 chars) - relative poster path, https URL,
+//     or "uploads/{posterId}" for a picture in the posters collection
+//   - posterEffect: string or null (optional) - "lights" or "rain", animation over the poster
 //   - featured: bool (optional) - featured flag
 //   - posterShift: number (optional, 0..100) - poster crop offset
 //   - createdBy: string (required on create, immutable, 1..128 chars) - creator UID
@@ -49,6 +51,15 @@ rules_version = '2';
 //   - updateMessage: string or null (optional, 0..300 chars)
 //   - updateNotes: list<string> (optional, 0..10 items, each 1..200 chars)
 //   - update: map (optional/nullable) - { notes, message, updatedAt }
+//
+// Collection: posters
+// Document ID: posterId (auto-ID); never updated, a new picture is a new document
+// Fields:
+//   - clubId: string (required) - club whose executives may add or delete it
+//   - type: string (required) - image/webp, image/jpeg or image/png
+//   - image: bytes (required, 1..500000) - the picture, already resized by the app
+//   - createdBy: string (required) - uploader UID
+//   - createdAt: timestamp or ISO string (optional)
 //
 // Subcollection: events/{eventId}/rsvps
 // Document ID: uid (matches request.auth.uid)
@@ -161,11 +172,10 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/clubExecs/$(request.auth.uid));
     }
 
-    // Check if authenticated user is an executive for the specified clubId
+    // Check if authenticated user is an executive for the specified clubId.
+    // get() on a missing clubExecs document is an error, which denies the request.
     function isClubExec(clubId) {
-      return isAnyExec() &&
-        clubId is string &&
-        get(/databases/$(database)/documents/clubExecs/$(request.auth.uid)).data.clubs is list &&
+      return isAuthenticated() &&
         clubId in get(/databases/$(database)/documents/clubExecs/$(request.auth.uid)).data.clubs;
     }
 
@@ -199,111 +209,90 @@ service cloud.firestore {
           (data.members is int && data.members >= 0 && data.members <= 100000));
     }
 
-    // Deep inspection for event category tags (1..5 strings)
+    // Lists are checked by item count and total length, not item by item:
+    // Firestore stops after 1000 expressions per request, and checking each
+    // item of every list went over that limit when an event was edited.
+    function isValidList(list, minItems, maxItems, maxChars) {
+      return list is list &&
+        list.size() >= minItems && list.size() <= maxItems &&
+        (list.size() == 0 || (list[0] is string && list.join('').size() <= maxChars));
+    }
+
+    // Event category tags (1..5 items)
     function isValidTagList(tags) {
-      return tags is list &&
-        tags.size() >= 1 && tags.size() <= 5 &&
-        (tags.size() < 1 || (tags[0] is string && tags[0].size() >= 1 && tags[0].size() <= 40)) &&
-        (tags.size() < 2 || (tags[1] is string && tags[1].size() >= 1 && tags[1].size() <= 40)) &&
-        (tags.size() < 3 || (tags[2] is string && tags[2].size() >= 1 && tags[2].size() <= 40)) &&
-        (tags.size() < 4 || (tags[3] is string && tags[3].size() >= 1 && tags[3].size() <= 40)) &&
-        (tags.size() < 5 || (tags[4] is string && tags[4].size() >= 1 && tags[4].size() <= 40));
+      return isValidList(tags, 1, 5, 200);
     }
 
-    // Deep inspection for optional subTags (0..8 strings)
+    // Optional subTags (0..8 items)
     function isValidSubTags(data) {
-      return !('subTags' in data) || data.subTags == null || (
-        data.subTags is list &&
-        data.subTags.size() <= 8 &&
-        (data.subTags.size() < 1 || (data.subTags[0] is string && data.subTags[0].size() >= 1 && data.subTags[0].size() <= 40)) &&
-        (data.subTags.size() < 2 || (data.subTags[1] is string && data.subTags[1].size() >= 1 && data.subTags[1].size() <= 40)) &&
-        (data.subTags.size() < 3 || (data.subTags[2] is string && data.subTags[2].size() >= 1 && data.subTags[2].size() <= 40)) &&
-        (data.subTags.size() < 4 || (data.subTags[3] is string && data.subTags[3].size() >= 1 && data.subTags[3].size() <= 40)) &&
-        (data.subTags.size() < 5 || (data.subTags[4] is string && data.subTags[4].size() >= 1 && data.subTags[4].size() <= 40)) &&
-        (data.subTags.size() < 6 || (data.subTags[5] is string && data.subTags[5].size() >= 1 && data.subTags[5].size() <= 40)) &&
-        (data.subTags.size() < 7 || (data.subTags[6] is string && data.subTags[6].size() >= 1 && data.subTags[6].size() <= 40)) &&
-        (data.subTags.size() < 8 || (data.subTags[7] is string && data.subTags[7].size() >= 1 && data.subTags[7].size() <= 40))
-      );
+      return !('subTags' in data) || data.subTags == null || isValidList(data.subTags, 0, 8, 320);
     }
 
-    // Deep inspection for updateNotes list (0..6 strings)
+    // updateNotes list (0..6 items)
     function isValidNotesList(notes) {
-      return notes is list &&
-        notes.size() <= 6 &&
-        (notes.size() < 1 || (notes[0] is string && notes[0].size() >= 1 && notes[0].size() <= 200)) &&
-        (notes.size() < 2 || (notes[1] is string && notes[1].size() >= 1 && notes[1].size() <= 200)) &&
-        (notes.size() < 3 || (notes[2] is string && notes[2].size() >= 1 && notes[2].size() <= 200)) &&
-        (notes.size() < 4 || (notes[3] is string && notes[3].size() >= 1 && notes[3].size() <= 200)) &&
-        (notes.size() < 5 || (notes[4] is string && notes[4].size() >= 1 && notes[4].size() <= 200)) &&
-        (notes.size() < 6 || (notes[5] is string && notes[5].size() >= 1 && notes[5].size() <= 200));
+      return isValidList(notes, 0, 6, 1200);
     }
 
-    function isValidUpdateMap(data) {
-      return !('update' in data) || data.update == null || (
-        data.update is map &&
-        data.update.keys().hasOnly(['notes', 'message', 'updatedAt']) &&
-        (!('notes' in data.update) || isValidNotesList(data.update.notes)) &&
-        isValidOptionalString(data.update, 'message', 0, 300) &&
-        isValidOptionalTime(data.update, 'updatedAt')
+    // Optional text. matches() tests the whole value and fails on anything that is
+    // not a string, so one call checks both type and length.
+    function isText(value, pattern) {
+      return value == null || value.matches(pattern);
+    }
+
+    function isValidUpdateMap(update) {
+      return update == null || (
+        update.keys().hasOnly(['notes', 'message', 'updatedAt']) &&
+        isValidNotesList(update.get('notes', [])) &&
+        isText(update.get('message', null), '(?s).{0,300}') &&
+        isText(update.get('updatedAt', null), '.{10,40}')
       );
     }
 
-    function isValidTimeStr(data, field) {
-      return !(field in data) ||
-        data[field] == null ||
-        (data[field] is string && data[field].matches('^([01]\\d|2[0-3]):[0-5]\\d$'));
-    }
-
-    function isValidPoster(data) {
-      return !('poster' in data) ||
-        data.poster == null ||
-        (data.poster is string &&
-         data.poster.size() >= 1 &&
-         data.poster.size() <= 200 &&
-         (data.poster.matches('^posters/[a-zA-Z0-9._-]+\\.(png|jpg|jpeg|webp|svg)$') ||
-          data.poster.matches('^https://.*')));
+    function isValidPoster(poster) {
+      return poster == null ||
+        (poster.size() <= 200 &&
+         poster.matches('posters/[a-zA-Z0-9._-]+\\.(png|jpg|jpeg|webp|svg)|uploads/[a-zA-Z0-9]{10,40}|https://.*'));
     }
 
     function isValidEvent(data) {
       return hasOnlyAllowedFields([
           'id', 'title', 'clubId', 'date', 'start', 'end', 'timeNote',
           'venue', 'cost', 'bring', 'description', 'tags', 'subTags',
-          'capacity', 'rsvpCount', 'poster', 'featured', 'posterShift',
+          'capacity', 'rsvpCount', 'poster', 'posterEffect', 'featured', 'posterShift',
           'createdBy', 'createdAt', 'updatedAt', 'updatedBy',
           'message', 'updateMessage', 'updateNotes', 'update'
         ]) &&
-        hasRequiredFields([
-          'title', 'clubId', 'date', 'venue', 'description', 'tags',
-          'rsvpCount', 'createdBy'
-        ]) &&
-        data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
-        data.clubId is string && data.clubId.size() >= 1 && data.clubId.size() <= 60 &&
-        data.date is string && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
-        isValidTimeStr(data, 'start') &&
-        isValidTimeStr(data, 'end') &&
-        isValidOptionalString(data, 'timeNote', 0, 120) &&
-        data.venue is string && data.venue.size() >= 1 && data.venue.size() <= 120 &&
-        isValidOptionalString(data, 'cost', 0, 80) &&
-        isValidOptionalString(data, 'bring', 0, 160) &&
+        // Required fields: reading a missing field is an error, which denies the write.
+        data.title.matches('(?s).{3,120}') &&
+        data.clubId.matches('.{1,60}') &&
+        data.date.matches('\\d{4}-\\d{2}-\\d{2}') &&
+        data.venue.matches('(?s).{1,120}') &&
         data.description is string && data.description.size() >= 1 && data.description.size() <= 1500 &&
-        isValidTagList(data.tags) &&
-        isValidSubTags(data) &&
-        (!('capacity' in data) || data.capacity == null ||
-          (data.capacity is int && data.capacity >= 0 && data.capacity <= 10000)) &&
+        data.createdBy.matches('.{1,128}') &&
         data.rsvpCount is int && data.rsvpCount >= 0 && data.rsvpCount <= 100000 &&
-        isValidPoster(data) &&
-        (!('featured' in data) || data.featured is bool) &&
-        (!('posterShift' in data) || data.posterShift == null ||
-          (data.posterShift is number && data.posterShift >= 0 && data.posterShift <= 100)) &&
-        isValidOptionalString(data, 'id', 1, 60) &&
-        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        isValidTagList(data.tags) &&
+        // Optional fields
+        isText(data.get('start', null), '([01]\\d|2[0-3]):[0-5]\\d') &&
+        isText(data.get('end', null), '([01]\\d|2[0-3]):[0-5]\\d') &&
+        isText(data.get('timeNote', null), '(?s).{0,120}') &&
+        isText(data.get('cost', null), '(?s).{0,80}') &&
+        isText(data.get('bring', null), '(?s).{0,160}') &&
+        isText(data.get('id', null), '.{1,60}') &&
+        isText(data.get('message', null), '(?s).{0,300}') &&
+        isText(data.get('updateMessage', null), '(?s).{0,300}') &&
+        isText(data.get('updatedBy', null), '.{1,128}') &&
         isValidOptionalTime(data, 'createdAt') &&
         isValidOptionalTime(data, 'updatedAt') &&
-        isValidOptionalString(data, 'updatedBy', 1, 128) &&
-        isValidOptionalString(data, 'message', 0, 300) &&
-        isValidOptionalString(data, 'updateMessage', 0, 300) &&
-        (!('updateNotes' in data) || data.updateNotes == null || isValidNotesList(data.updateNotes)) &&
-        isValidUpdateMap(data);
+        isValidSubTags(data) &&
+        (data.get('capacity', null) == null ||
+          (data.capacity is int && data.capacity >= 0 && data.capacity <= 10000)) &&
+        isValidPoster(data.get('poster', null)) &&
+        data.get('posterEffect', null) in [null, 'lights', 'rain'] &&
+        data.get('featured', false) is bool &&
+        (data.get('posterShift', null) == null ||
+          (data.posterShift is number && data.posterShift >= 0 && data.posterShift <= 100)) &&
+        (data.get('updateNotes', null) == null || isValidNotesList(data.updateNotes)) &&
+        isValidUpdateMap(data.get('update', null));
     }
 
     function isValidRsvp(data, eventId, uid) {
@@ -344,12 +333,13 @@ service cloud.firestore {
       allow read: if isAuthenticated() && resource.data.uid == request.auth.uid;
     }
 
-    // Clubs: readable by any signed-in user; seedable once by an exec before meta/seeded exists
+    // Clubs: readable by any signed-in user; seedable once by an exec before meta/seeded exists.
+    // "create" only applies when the document does not exist yet, so there is no exists() check
+    // on the document itself: one per document would pass the limit of 20 lookups per batch.
     match /clubs/{clubId} {
       allow read: if isAuthenticated();
       allow create: if isAnyExec() &&
         !exists(/databases/$(database)/documents/meta/seeded) &&
-        !exists(/databases/$(database)/documents/clubs/$(clubId)) &&
         isValidClub(request.resource.data);
       allow update, delete: if false;
     }
@@ -371,27 +361,16 @@ service cloud.firestore {
           (
             isAnyExec() &&
             !exists(/databases/$(database)/documents/meta/seeded) &&
-            !exists(/databases/$(database)/documents/events/$(eventId)) &&
             request.resource.data.rsvpCount is int &&
             request.resource.data.rsvpCount >= 0
           )
         );
 
-      allow update: if isValidEvent(request.resource.data) &&
+      // The student case comes first and skips isValidEvent: only rsvpCount may
+      // change, so the other fields were already checked when they were written.
+      allow update: if
         (
-          // Case A: Club executive editing event details
-          (
-            isClubExec(resource.data.clubId) &&
-            request.resource.data.clubId == resource.data.clubId &&
-            request.resource.data.createdBy == resource.data.createdBy &&
-            request.resource.data.rsvpCount == resource.data.rsvpCount &&
-            (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt) &&
-            (!('capacity' in request.resource.data) ||
-              request.resource.data.capacity == null ||
-              (request.resource.data.capacity is int &&
-               request.resource.data.capacity >= resource.data.rsvpCount))
-          ) ||
-          // Case B: Student RSVP counter transaction (+/-1)
+          // Case A: Student RSVP counter transaction (+/-1)
           (
             isAuthenticated() &&
             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rsvpCount']) &&
@@ -412,6 +391,19 @@ service cloud.firestore {
                 !existsAfter(/databases/$(database)/documents/events/$(eventId)/rsvps/$(request.auth.uid))
               )
             )
+          ) ||
+          // Case B: Club executive editing event details
+          (
+            isClubExec(resource.data.clubId) &&
+            request.resource.data.clubId == resource.data.clubId &&
+            request.resource.data.createdBy == resource.data.createdBy &&
+            request.resource.data.rsvpCount == resource.data.rsvpCount &&
+            (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt) &&
+            (!('capacity' in request.resource.data) ||
+              request.resource.data.capacity == null ||
+              (request.resource.data.capacity is int &&
+               request.resource.data.capacity >= resource.data.rsvpCount)) &&
+            isValidEvent(request.resource.data)
           )
         );
 
@@ -442,6 +434,21 @@ service cloud.firestore {
           getAfter(/databases/$(database)/documents/events/$(eventId)).data.rsvpCount ==
             get(/databases/$(database)/documents/events/$(eventId)).data.rsvpCount - 1;
       }
+    }
+
+    // Uploaded event posters: any signed-in user can open one by its id; only
+    // executives of the club can add or delete them.
+    match /posters/{posterId} {
+      allow get: if isAuthenticated();
+      allow create: if isClubExec(request.resource.data.clubId) &&
+        hasOnlyAllowedFields(['clubId', 'type', 'image', 'createdBy', 'createdAt']) &&
+        request.resource.data.createdBy == request.auth.uid &&
+        request.resource.data.type in ['image/webp', 'image/jpeg', 'image/png'] &&
+        request.resource.data.image is bytes &&
+        request.resource.data.image.size() > 0 &&
+        request.resource.data.image.size() <= 500000 &&
+        isValidOptionalTime(request.resource.data, 'createdAt');
+      allow delete: if isClubExec(resource.data.clubId);
     }
 
     // Per-user followed clubs (private to the signed-in user)

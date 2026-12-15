@@ -27,6 +27,7 @@ import { toggleRsvp, toggleSave, toggleFollow } from '../actions.js';
 import { screenHeader } from '../components/layout.js';
 import { eventMedia, emptyState } from '../components/eventCard.js';
 import { initPosterMotion } from '../components/posterMotion.js';
+import { initBackdropParallax } from '../components/backdropParallax.js';
 import { icons, figIcon } from '../components/icons.js';
 import { toast } from '../components/toast.js';
 
@@ -111,6 +112,10 @@ export default {
           </details>`;
     const qrHint = ev.isGoing ? `<p class="hint">${icons.qr}<span>Your check-in code is in <a href="#/my-events">My events</a>. Show it at the door to earn a passport stamp.</span></p>` : '';
     const desktop = isDesktop();
+    // The poster again, enlarged and blurred, behind the whole page, and the same
+    // layer once more on top for the fade at the screen edges (both decorative).
+    const backdrop = ev.poster ? ['ebackdrop', 'ebackdrop edge-fade']
+      .map((cls) => `<div class="${cls}" aria-hidden="true"><img src="${esc(ev.poster)}" alt="" data-fallback></div>`).join('') : '';
     const following = store.get(KEYS.follows, []).includes(ev.clubId);
     const friends = ev.isPast ? 0 : friendsGoing(ev);
     const followBtn = !isExec && ev.club
@@ -122,7 +127,7 @@ export default {
       const back = isExec ? { href: '#/dashboard', label: 'Back to Dashboard' } : { href: '#/discover', label: 'Back to Discover' };
       const spots = ev.capacity ? ` · ${ev.isFull ? 'no spots left' : `${ev.spotsLeft} spot${ev.spotsLeft === 1 ? '' : 's'} left`}` : '';
       const deskRsvp = rsvpButton.replace(' btn--block btn--lg', ' btn--wide').replace('<span class="btn__sub">Tap to cancel</span>', '<span class="sr-only">. Click to cancel</span>');
-      main.innerHTML = `
+      main.innerHTML = `${backdrop}
         <a class="dback" href="${back.href}">${icons.back}${back.label}</a>
         <div class="ddetail">
           <div class="ddetail__poster">${eventMedia(ev, 'ddetail__media', { animate: true, detail: true })}</div>
@@ -177,7 +182,7 @@ export default {
         : 'Nothing to bring';
       const fewSpots = ev.capacity && !ev.isPast && (ev.isFull || ev.spotsLeft <= 10)
         ? ` · ${ev.isFull ? 'no spots left' : `${ev.spotsLeft} spot${ev.spotsLeft === 1 ? '' : 's'} left`}` : '';
-      main.innerHTML = `
+      main.innerHTML = `${backdrop}
       <div class="ehero">
         ${eventMedia(ev, 'ehero__media', { animate: true, detail: true })}
         <button type="button" class="hero-btn hero-btn--back" data-back="${isExec ? '#/dashboard' : '#/discover'}" aria-label="Back">${figIcon('back')}</button>
@@ -255,8 +260,10 @@ export default {
     main.querySelector('#share-btn').addEventListener('click', () => shareEvent(ev));
 
     const stopMotion = initPosterMotion(main);
+    const stopParallax = initBackdropParallax(main);
     return () => {
       stopMotion();
+      stopParallax();
       document.removeEventListener('keydown', closeMenu);
       document.removeEventListener('click', closeMenu);
     };
