@@ -53,7 +53,7 @@ export default {
 
         <section class="field" aria-labelledby="tt-title">
           <h2 class="section-title" id="tt-title">When are your classes?</h2>
-          <p class="hint" id="tt-hint">${desktop ? 'Click' : 'Tap'} your busy times, or ${desktop ? 'hold the mouse button and drag' : 'drag your finger'} across the grid to mark several at once. We only suggest events when you are free.<span class="kbd-hint"> Use the arrow keys to move around the grid.</span></p>
+          <p class="hint" id="tt-hint">${desktop ? 'Click your busy times, or hold the mouse button and drag across the grid to mark several at once.' : 'Tap the hours you have class.'} We only suggest events when you are free.<span class="kbd-hint"> Use the arrow keys to move around the grid.</span></p>
           <div class="timetable-wrap">
             <table class="timetable" aria-describedby="tt-hint">
               <caption class="sr-only">Weekly timetable, Monday to Friday, 8 AM to 6 PM</caption>
@@ -118,10 +118,12 @@ export default {
     const slots = [...main.querySelectorAll('.slot')];
     const grid = main.querySelector('.timetable');
 
-    // Drag to select (mouse, touch or pen): press on a slot and drag. Every
+    // Drag to select (mouse only): press on a slot and drag. Every
     // slot in the rectangle between the first slot and the pointer takes the
     // first slot's new state, so starting on a free hour marks classes and
     // starting on a class clears them. Escape cancels the drag.
+    // On touch screens a finger on the grid scrolls the page as usual and a
+    // tap marks one hour: dragging there was hard to control and blocked scrolling.
     let drag = null; // { r, c, on, before: Set of busy keys at the start, last: slot under the pointer }
     let fromPointer = false; // the next click was already handled by the pointer
 
@@ -145,10 +147,7 @@ export default {
 
     grid.addEventListener('pointerdown', (e) => {
       const btn = e.target.closest('.slot');
-      if (!btn || !e.isPrimary || e.button !== 0) return;
-      // Touch captures the pointer to the first slot; release it so the
-      // slot under the finger can be found while dragging.
-      if (btn.hasPointerCapture?.(e.pointerId)) btn.releasePointerCapture(e.pointerId);
+      if (!btn || !e.isPrimary || e.button !== 0 || e.pointerType !== 'mouse') return;
       fromPointer = true;
       drag = {
         r: Number(btn.dataset.row), c: Number(btn.dataset.col),
@@ -172,7 +171,7 @@ export default {
     window.addEventListener('pointercancel', onPointerCancel);
     window.addEventListener('keydown', onKey);
 
-    // Keyboard (Enter or Space) still toggles one slot. A mouse or touch
+    // A tap or the keyboard (Enter or Space) toggles one slot. A mouse
     // press was already handled on pointerdown, so its click is skipped.
     slots.forEach((btn) => btn.addEventListener('click', (e) => {
       if (fromPointer && e.detail !== 0) { fromPointer = false; return; }
