@@ -30,11 +30,11 @@ export function categoryBlock(ev, extraClass = '') {
  *
  * With { animate: true }, a poster that has Figma animations (posterMotion.js)
  * is drawn in a box of the poster's exact shape with its moving layers on
- * top, plus a Pause / Play button. Only the event page does this: cards and
+ * top, and works as its own Pause / Play button. Only the event page does this: cards and
  * thumbnails show the still poster, and opening the event plays it. The
  * screen must call initPosterMotion(). { detail: true } also animates the
  * posters that move only on their event page; see posterMotion.js.
- * { toggle: true } adds the Pause / Play button to a still poster too, because
+ * { toggle: true } adds a small Pause / Play button to a still poster too, because
  * the background of the event page moves (backdropMotion.js).
  */
 export function eventMedia(ev, extraClass = '', { animate = false, detail = false, toggle = false } = {}) {
@@ -48,7 +48,7 @@ export function eventMedia(ev, extraClass = '', { animate = false, detail = fals
       ${motionToggle()}
     </div>`;
   }
-  return `<div class="event-media ${extraClass}">${block}${img}${toggle && ev.poster ? motionToggle() : ''}</div>`;
+  return `<div class="event-media ${extraClass}">${block}${img}${toggle && ev.poster ? motionToggle({ corner: true }) : ''}</div>`;
 }
 
 /** Small status badges. Each has text, not just colour. */

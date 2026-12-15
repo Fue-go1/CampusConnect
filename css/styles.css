@@ -354,6 +354,13 @@ body:has(.sticky-cta) .toast-region { bottom: calc(var(--nav-h) + var(--safe-bot
   color: #fff; letter-spacing: 0.04em; line-height: 1.2; overflow-wrap: anywhere;
 }
 .poster-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* Pointing at a card darkens its poster a little. The whole card is one link. */
+.card:has(.stretched-link) .event-media::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: rgb(20 16 26 / 0.28); opacity: 0; transition: opacity 0.2s;
+}
+@media (hover: hover) { .card:has(.stretched-link):hover .event-media::after { opacity: 1; } }
+.card:has(.stretched-link:focus-visible) .event-media::after { opacity: 1; }
 
 .badges { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
 .badge {
@@ -403,20 +410,48 @@ body:has(.sticky-cta) .toast-region { bottom: calc(var(--nav-h) + var(--safe-bot
   background: radial-gradient(circle, rgb(255 236 170) 0 25%, rgb(255 217 128 / 0.6) 45%, rgb(255 217 128 / 0) 70%);
 }
 
-/* Pause / Play on each animated poster (WCAG 2.2.2). Above the card's link,
-   44 x 44 px target, white on a dark disc so it shows on any poster. */
+/* Pause / Play (WCAG 2.2.2). The whole animated poster is the button, as in a
+   video player: pointing at it darkens the poster and shows the icon and the
+   state in the centre. The icon stays while paused; while playing it hides
+   when the mouse rests (is-idle, set in posterMotion.js). */
 .motion-toggle {
-  position: absolute; right: 6px; bottom: 6px; z-index: 2;
-  width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
-  display: grid; place-items: center; background: none; color: #fff;
+  position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%;
+  padding: 0; border: 0; border-radius: inherit; cursor: pointer;
+  display: grid; place-content: center; justify-items: center; gap: 10px;
+  background: transparent; color: #fff; transition: background-color 0.2s;
 }
-.motion-toggle::before {
-  content: ''; position: absolute; inset: 6px; border-radius: 50%;
-  background: rgb(20 16 26 / 0.72); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.35);
+.motion-toggle__disc {
+  display: grid; place-items: center; width: 68px; height: 68px; border-radius: 50%;
+  background: rgb(20 16 26 / 0.78); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.35);
+  transition: opacity 0.2s;
 }
-.motion-toggle .icon { position: relative; width: 16px; height: 16px; }
-.motion-toggle:hover::before { background: rgb(20 16 26 / 0.9); }
-.motion-toggle:focus-visible { outline: 3px solid var(--ink); outline-offset: 1px; box-shadow: 0 0 0 5px #fff; }
+.motion-toggle__disc .icon { width: 30px; height: 30px; }
+.motion-toggle__disc .icon path { fill: currentColor; }
+.motion-toggle__status {
+  padding: 3px 10px; border-radius: 999px; background: rgb(20 16 26 / 0.78);
+  font-size: var(--fs-xs); font-weight: 600; opacity: 0; transition: opacity 0.2s;
+}
+.motion-toggle.is-playing .motion-toggle__disc { opacity: 0; }
+.motion-toggle:focus-visible { outline: 3px solid #fff; outline-offset: -6px; box-shadow: inset 0 0 0 3px var(--ink); background: rgb(20 16 26 / 0.42); }
+.motion-toggle:focus-visible :is(.motion-toggle__disc, .motion-toggle__status) { opacity: 1; }
+@media (hover: hover) {
+  .motion-toggle:hover:not(.is-playing.is-idle) { background: rgb(20 16 26 / 0.42); }
+  .motion-toggle:hover:not(.is-playing.is-idle) :is(.motion-toggle__disc, .motion-toggle__status) { opacity: 1; }
+}
+/* Touch screens have no hover, so a small pause icon stays in the corner. */
+@media (hover: none) {
+  .motion-toggle.is-playing { place-content: end; padding: 12px; }
+  .motion-toggle.is-playing .motion-toggle__disc { opacity: 1; width: 32px; height: 32px; }
+  .motion-toggle.is-playing .motion-toggle__disc .icon { width: 16px; height: 16px; }
+  .motion-toggle.is-playing .motion-toggle__status { display: none; }
+}
+/* Still poster on a moving background: a small 44 x 44 px button in the corner. */
+.motion-toggle.motion-toggle--corner { inset: auto 6px 6px auto; width: 44px; height: 44px; padding: 0; border-radius: 50%; place-content: center; background: none; }
+.motion-toggle--corner .motion-toggle__disc.motion-toggle__disc { width: 32px; height: 32px; opacity: 1; }
+.motion-toggle--corner .motion-toggle__disc .icon { width: 16px; height: 16px; }
+.motion-toggle--corner .motion-toggle__status { display: none; }
+.motion-toggle--corner:hover .motion-toggle__disc { background: rgb(20 16 26 / 0.95); }
+.motion-toggle--corner:focus-visible { outline-color: var(--ink); outline-offset: 1px; box-shadow: 0 0 0 5px #fff; }
 .event-media:not(:has(.poster-img)) .motion-toggle { display: none; }  /* poster failed to load */
 
 /* Poster field on Create / Edit event */

@@ -6,7 +6,9 @@ Students, especially first-years, miss clubs and events because information is s
 
 The app works alongside WhatsApp and Instagram, not instead of them: organisers share event links to those channels, and the app holds the official details.
 
-It is a **Progressive Web App** written in plain HTML, CSS and JavaScript (ES modules). There is no framework, no npm build step and no backend.
+It is a **Progressive Web App** written in plain HTML, CSS and JavaScript (ES modules). There is no framework and no build step. Clubs, events, RSVPs and follows are stored in **Cloud Firestore**, so they update live on every device, and club executives sign in with **Firebase Authentication**.
+
+**Live app:** <https://fue-go1.github.io/CampusConnect/>
 
 ---
 
@@ -23,6 +25,8 @@ It is a **Progressive Web App** written in plain HTML, CSS and JavaScript (ES mo
 Service workers only run on `localhost` or HTTPS, so use `localhost` (not your computer's IP address) when testing offline mode.
 
 There is nothing to install and nothing to build: the files in this folder are the app.
+
+**The local copy uses the live database.** An RSVP or an event published from `localhost` also appears on the deployed site. To work without Firebase, empty the values in `js/firebase-config.js`: the app then loads `sample-data.json` and keeps every change in the browser. Do not commit that change.
 
 **Seeing an old version?** The service worker serves the app from its offline copy, so:
 
@@ -49,24 +53,36 @@ On the deployed site, the PC layout's **Profile** screen shows an **Open on your
 node tools/test-logic.mjs
 ```
 
-This checks the timetable clash check, the recommendations, the calendar (.ics) file and the create-event validation (33 checks, no test framework needed).
+This checks the timetable clash check, the recommendations, the calendar (.ics) file, the create-event validation and the poster rules (44 checks, no test framework needed).
 
 ---
 
 ## 2. Deploy
 
-The app is static files, so any static host works. Installing a PWA needs HTTPS, which all of these provide.
+### Hosting
+
+The live app is on GitHub Pages: a push to `main` updates it. The app is static files, so any static host works. Installing a PWA needs HTTPS, which all of these provide.
 
 - **Netlify:** drag the project folder onto <https://app.netlify.com/drop>, or connect the GitHub repository with no build command and publish directory `.`.
 - **Vercel:** import the repository, framework preset **Other**, no build command, output directory `.`.
 - **GitHub Pages:** repository **Settings > Pages**, source **Deploy from a branch**, branch `main`, folder `/ (root)`. All paths in the app are relative, so it works under `https://<user>.github.io/CampusConnect/`.
+
+### Firebase (already set up for the live app)
+
+To connect the app to another Firebase project:
+
+1. In the [Firebase console](https://console.firebase.google.com), create a project, a Firestore database and a web app. Copy the web app's config into `js/firebase-config.js`. These values are public by design: the security rules protect the data, not the config.
+2. Under **Authentication > Sign-in method**, turn on **Anonymous** (students) and **Email/Password** (executives).
+3. Under **Firestore > Rules**, paste the contents of `firestore.rules` and publish. Repeat this after every change to that file: pushing to GitHub does not update the rules.
+4. Add an executive: create the user under **Authentication > Users**, copy the User UID, then in Firestore add a document `clubExecs/{User UID}` with a field `clubs`, an array of club ids such as `writers` and `tech`. Never put passwords in this repository.
+5. Open `tools/seed-firestore.html` on the local server, sign in as the executive and load the sample clubs and events. It does nothing if the database already has data.
 
 ### After every change: bump the cache version
 
 The service worker serves the app from its cache first, so **users keep seeing the old version until the cache name changes**. After editing any file, open `service-worker.js` and change:
 
 ```js
-const CACHE = 'campusconnect-v1';   // -> 'campusconnect-v2', 'campusconnect-v3', ...
+const CACHE = 'campusconnect-v28';   // -> 'campusconnect-v29', 'campusconnect-v30', ...
 ```
 
 The next visit installs the new version, deletes the old cache and shows a "new version is ready, Reload" message. If you add or rename a file, also add it to the `APP_SHELL` list in the same file.
@@ -77,19 +93,18 @@ During development you can avoid caching altogether: in Chrome DevTools, open **
 
 ## 3. Running the demo
 
-The demo runs the student view and the organiser view in **two tabs of the same browser**. They share the same data (localStorage) but each tab has its own role (sessionStorage), so one tab can be the student and the other the organiser.
+Use **two devices**, for example a phone as the student and a laptop as the organiser. On one computer, use a normal window and a private window: two tabs of the same window share one sign-in.
 
-1. **Tab 1 (student):** open the app. Pick interests and tap some class hours, then **Show my events**. "This week for you" shows events with reason labels.
-2. Open an event, tap **RSVP**, then **Add to calendar**.
-3. **Tab 2 (organiser):** open the same address with `?role=exec` added, e.g. `http://localhost:8000/?role=exec`. (Or go to **Profile** and switch to *Club executive*.) The dashboard opens for ACity Tech Society; change the club on **Profile** if needed. Tap **Edit / Send update** on the event, change the venue and save. Tab 1 immediately shows a toast and an "Updated: venue changed to ..." notice, without reloading.
-4. In tab 2, tap **Check-in**, then **Simulate check-in**. Tab 1 gets a toast and the **Passport** shows a new stamp.
-5. In tab 2, tap **Create**, fill in the form (watch the live preview), and **Publish**. If its date is within 7 days and a category matches the student's interests, it appears in tab 1's "This week for you".
+1. **Student (phone):** open the live app. Pick interests and tap some class hours, then **Show my events**. "For you" shows events with reason labels. No account is needed.
+2. Open an event, tap **RSVP**, then **Add to calendar**. The number going also changes on the laptop, without reloading.
+3. **Organiser (laptop):** open **Profile**, sign in under *Club executive sign-in*, and choose the club under **Posting for** if the account has more than one. On **Dashboard**, open **Edit / Send update** for an event, change the venue and save. The student sees an "Updated: venue changed to ..." notice.
+4. On the laptop, open **Create**, fill in the form (watch the live preview), add a poster picture and an animation, and **Publish**. If the date is within 7 days, a category matches the student's interests and it does not clash with a class, the event can appear in their "For you" list.
+5. **Check-in** works inside one browser only (see Known limitations). Show it in the organiser's window: **Check-in**, then **Simulate check-in**, then switch to the Student view on **Profile** and open **Passport** to see the stamp.
 
 **Tips for the demo**
 
-- Open with `?club=arts` (e.g. `?role=exec&club=arts`) to start the organiser tab as another club.
-- Open with `?now=2026-12-16T10:00` to pretend it is another date and time (useful to rehearse the "starts in 2 hours" reminders).
-- **Profile > Reset demo data** clears everything on the device, so you can start the demo again from the interest set-up.
+- Add `?now=2026-12-15T14:30` to the address, before any `#`, to pretend it is another date and time. This keeps the sample events "upcoming" after their dates have passed, and is useful to rehearse the "starts in 2 hours" reminders.
+- Add `?demo` to bring back the Student / Club executive switch without a sign-in, for looking at the organiser screens only. The security rules still refuse to publish events for someone who is not signed in as an executive. **Profile > Reset demo data** is shown in this mode, and clears what is stored on the device.
 
 ---
 
@@ -106,16 +121,33 @@ The demo runs the student view and the organiser view in **two tabs of the same 
 | Club profile | `#/club/:id` | Description, meeting times, how to join, upcoming events, **Follow** (followed clubs' events get "From a club you follow" and a boost). |
 | My events | `#/my-events` | Tabs for **Going** and **Saved**. In-app reminder for events starting within 24 hours. A check-in **QR code** for each RSVP'd event (event id + student id). |
 | Campus passport | `#/passport` | Events attended, categories tried and stamps still to unlock; a pixel-art stamp for each event checked in to, a locked tile for each category not tried yet, a "Next: try a … event" nudge, and an attendance record. |
-| Profile | `#/profile` | Role switch (Student / Club executive), club choice, interests, followed clubs, install app, reset demo data. |
+| Profile | `#/profile` | Interests and timetable, followed clubs, install app, and the club executive sign-in. Signed-in executives can switch between the Student and Club executive views and choose the club they post for. |
 
-### Club executive
+### Club executive (needs a sign-in)
+
+There is no sign-up screen. An administrator creates each executive's account and links it to one or more clubs, so only approved people can post for a club.
 
 | Screen | Route | What it does |
 | --- | --- | --- |
 | Dashboard | `#/dashboard` | The club's events with RSVP counts against capacity, and **Edit / Send update**, **Check-in** and **View** for each. |
-| Create event | `#/create` | Form with **live preview** of the card and full page, inline validation, **Save draft** (kept on this device and restored next time), then a success screen with **Share to WhatsApp** and **Copy link**. |
-| Edit / Send update | `#/edit/:id` | Same form, pre-filled. Changing the date, time or venue marks the event as updated for students, with an optional message. |
+| Create event | `#/create` | Form with **live preview** of the card and full page, an optional **poster picture** with a choice of animation, inline validation, **Save draft** (kept on this device and restored next time), then a success screen with **Share to WhatsApp** and **Copy link**. |
+| Edit / Send update | `#/edit/:id` | Same form, pre-filled. The picture and its animation can be changed or removed. Changing the date, time or venue marks the event as updated for students, with an optional message. |
 | Check-in | `#/checkin/:id` | QR code for the event, check-in count, and **Simulate check-in** (marks the student on this device as attended and awards a stamp). |
+
+### Where the data is kept
+
+| In Firestore (shared between devices) | Only in the browser (localStorage) |
+| --- | --- |
+| Clubs, events and the number going | Interests and class timetable (kept private on purpose) |
+| RSVPs and followed clubs, under an anonymous ID | Saved events and event drafts |
+| Uploaded poster pictures | Check-ins and passport stamps |
+
+Students do not create an account: each browser gets an anonymous Firebase ID. The rules in `firestore.rules` decide who can change what:
+
+- Executives can create and edit events only for their own clubs.
+- A student can add or remove only their own RSVP, the count can change only together with that RSVP, and it cannot pass the event's capacity.
+- Follows can be read only by their owner.
+- Everything not listed in the rules is refused.
 
 ### How the recommendations work (`js/recommend.js`)
 
@@ -136,14 +168,17 @@ If the student skipped set-up, the five most popular events this week are shown 
 | Hick's law | "This week for you" is capped at 6 events. Discover has only three filters. Executives see 3 menu items. First-launch set-up hides the menu so there is one task. |
 | Consistency | One event card component everywhere; one button style per role (primary, secondary, text); the same wording ("RSVP", "Going", "Saved", "Updated"). |
 | Error prevention and recovery | Inline validation on create/edit (required fields, end after start, no past dates, start not already passed, at most 2 categories, capacity not below RSVPs). Undo in the toast after un-RSVP, unsave, unfollow and clearing the timetable. A confirm step before resetting data. Friendly empty states and a retry screen if data fails to load. |
-| Accessibility (WCAG 2.1 AA) | Text contrast at least 4.5:1; visible focus rings; semantic HTML (headings, lists, tables, fieldsets, `dl`); labels on all inputs; alt text on posters and stamps; state never shown by colour alone (ticks, "Class" text, badges with words, nav indicator bar); `prefers-reduced-motion` turns off transitions and starts the poster animations paused; an animated poster has a visible Pause / Play button (2.2.2 Pause, Stop, Hide); sizes in `rem` so text can be enlarged; skip link; focus moves to each new screen's heading; toasts announced via `aria-live`; arrow-key navigation in the timetable grid and the My events tabs (drag-to-select in the timetable is a shortcut; tapping or the keyboard still sets each hour). |
-| User control and freedom (animated posters) | Posters only move on the event page the student chose to open, never in the feed, and that page has a Pause / Play button. Nothing moves while the tab is hidden or the poster is scrolled away. |
+| Accessibility (WCAG 2.1 AA) | Text contrast at least 4.5:1; visible focus rings; semantic HTML (headings, lists, tables, fieldsets, `dl`); labels on all inputs; alt text on posters and stamps; state never shown by colour alone (ticks, "Class" text, badges with words, nav indicator bar); `prefers-reduced-motion` turns off transitions and starts the poster animations paused; everything that moves by itself can be paused (2.2.2 Pause, Stop, Hide), by mouse, touch or keyboard; sizes in `rem` so text can be enlarged; skip link; focus moves to each new screen's heading; toasts announced via `aria-live`; arrow-key navigation in the timetable grid and the My events tabs (drag-to-select in the timetable is a shortcut; tapping or the keyboard still sets each hour). |
+| User control and freedom (animated posters) | Posters only move on the event page the student chose to open, never in the feed. One click on the poster pauses it and the page background. Nothing moves while the tab is hidden. |
+| Consistency with other products (Jakob's law) | Animated posters are paused and played like a video: point at the poster, then click anywhere on it. |
+| Signifiers and feedback | Pointing at an event card darkens its poster, which shows that the card can be clicked. Pointing at an animated poster shows whether it is "Playing" or "Paused". A soft fade at the top and bottom of the screen shows that there is more to scroll to. |
 | Recognition rather than recall | Reason labels explain each recommendation; the hidden-by-clash count explains what is missing. |
 
 ### PWA
 
 - `manifest.json` (standalone, icons at 192 and 512 px plus a maskable icon).
-- `service-worker.js`: versioned cache; pre-caches the app shell on install; cache-first for the app shell; network-first with cache fallback for `sample-data.json`; posters cached when first loaded.
+- `service-worker.js`: versioned cache; pre-caches the app shell on install; cache-first for the app shell; network-first with cache fallback for `sample-data.json`; posters cached when first loaded. The Firebase SDK files are cached too.
+- Firestore keeps its own offline copy of the data, so the app opens offline after a first visit.
 - Offline banner. Saved events, My events and check-in QR codes work offline.
 - **Install app** button on Profile (Android, desktop Chrome and Edge), and a dismissible "Install: tap Share, then Add to Home Screen" banner on iPhone Safari.
 
@@ -161,17 +196,32 @@ How the animations work: the flat PNG stays underneath, so the poster still show
 
 Keeping the user in control:
 
-- The poster on the event page has a Pause / Play button (44 x 44 px), which meets WCAG 2.2.2 (Pause, Stop, Hide). It starts playing when the page opens.
-- With reduced motion set on the device, posters start paused until the user presses Play.
+- The poster starts playing when the page opens, and the whole poster is its Pause / Play button, as in a video player. Pointing at it darkens the poster and shows the icon and the word "Playing" or "Paused" in the centre. The controls hide again when the mouse rests for about two seconds, and stay while the poster is paused.
+- Touch screens have no hover, so a small pause icon stays in the corner while the poster plays. Tapping anywhere on the poster pauses it.
+- Keyboard: Tab to the poster, then Space or Enter. This meets WCAG 2.2.2 (Pause, Stop, Hide).
+- The same button pauses the moving page background. On still posters it is a small button in the corner, because a large Play button would suggest that the poster itself moves.
+- With reduced motion set on the device, everything starts paused until the user presses Play.
 - A poster only moves while it is on screen and the tab is visible, which saves battery and avoids motion the user is not looking at.
 
 *Design change:* an earlier version showed the featured events in an auto-advancing carousel. It was removed, because a carousel shows one event at a time and the motion served looks more than the user's task, which is comparing events against free time. The row shows all three posters at once.
+
+### Posters uploaded by executives
+
+- The Create and Edit screens accept a JPG, PNG or WebP picture. GIFs and videos are refused with an explanation, because a browser cannot pause a GIF.
+- `js/components/posterUpload.js` redraws the picture at 800 x 1030 px and under 400 KB, which also removes hidden data such as the photo's location. A picture of another shape is shown whole on a blurred background, so text is not cropped.
+- The executive can add an animation, **Drifting lights** or **Code rain**. It plays on the event page only, with the same controls as the other posters.
+- Pictures are stored in Firestore, so Firebase's separate file storage is not needed.
+
+### Event page background and scroll fade
+
+- The event's poster, enlarged and blurred under a light wash, fills the background of its page and drifts slowly in a 26-second loop (`js/components/backdropMotion.js`). Text on it uses slightly darker colours, with a soft light area behind the text column, to keep at least 4.5:1 contrast.
+- Content fades softly over 40 px at the top and bottom of the screen while scrolling (`js/components/scrollFade.js`).
 
 ### PC layout (Figma page "Desktop (PC)", frames D01 to D08)
 
 From 1024px wide the app switches to the PC design. The phone layout is unchanged below that width, and the switch happens live when the window is resized.
 
-- A 248px **sidebar** replaces the bottom bar: logo, the same destinations, and a mode card at the bottom that switches between Student and Club executive in one click. The sidebar icons are the SVGs exported from Figma (`icons/nav/`).
+- A 248px **sidebar** replaces the bottom bar: logo, the same destinations, and a mode card at the bottom that switches between Student and Club executive (executives sign in first). The sidebar icons are the SVGs exported from Figma (`icons/nav/`).
 - **D01 Set-up:** the form sits in a centred white card with the logo, "Step 1 of 1", a wide timetable (busy hours filled dark with the word "Class") and the two buttons at the bottom right. No sidebar on first launch.
 - **D02 Discover:** greeting and a search box in the header; one row of filter chips (For you, Today, This week, then categories); a three-column grid of large cards for "For you"; two columns of date rows for "More this week" and "Later".
 - **D03 Event detail:** poster on the left; host and Follow, title, tags, three fact rows (when, where, cost and what to bring), number going, About, and the Save / Add to calendar / RSVP buttons inline.
@@ -191,31 +241,38 @@ Shared code: `js/actions.js` (RSVP, Save, Follow with the same toasts and Undo o
 index.html            the single page; loads css/styles.css and js/app.js
 manifest.json         PWA manifest
 service-worker.js     offline cache (bump CACHE after every change)
-sample-data.json      clubs and events (placeholder data)
+sample-data.json      clubs and events (placeholder data), used to fill the database and in local mode
+firestore.rules       who can read and change what in the database
+firebase.json, firestore.indexes.json   Firebase project files
 css/
   styles.css          all styles; design tokens (colours, fonts, spacing) at the top
 js/
-  app.js              router, startup, two-tab sync (storage event), phone/PC switch
+  app.js              router, startup, live updates and two-tab sync, phone/PC switch
   actions.js          RSVP, Save and Follow with toasts and Undo (used by several screens)
   pwa.js              service worker registration, install prompt, iOS hint, offline banner
   store.js            localStorage/sessionStorage helpers (wrapped in try/catch)
-  data.js             loads sample-data.json; merges organiser events, edits and RSVPs
+  firebase-config.js  the public Firebase web config
+  firebase.js         sign-in, RSVPs, follows, events and posters in Firestore
+  data.js             loads clubs and events (Firestore or sample-data.json) and listens for changes
   recommend.js        "This week for you": clash check, scoring, reason labels
   calendar.js         .ics file (with reminder) and Google Calendar link
   utils.js            dates, times, escaping, category colours
   components/         eventCard.js, layout.js (header, bottom nav, PC sidebar), toast.js, qr.js, icons.js,
-                      posterMotion.js (animated posters and their Pause / Play button)
+                      posterMotion.js (animated posters and their Pause / Play button),
+                      posterUpload.js (prepares uploaded pictures), backdropMotion.js (moving
+                      event page background), scrollFade.js (fade at the screen edges)
   screens/            one module per screen (setup, discover, event, clubs, club,
                       myEvents, passport, profile, create, dashboard, checkin)
 fonts/                Inter, Fraunces, Space Mono (woff2, stored locally for offline use)
 icons/                app icons (pixel art); icons/nav/ holds the sidebar icons from Figma
 stamps/               passport stamps, one per category (music, tech, arts and faith from Figma)
-posters/              the three featured posters, exported from Figma
+posters/              the 15 event posters, exported from Figma
   anim/               the moving layers of each poster (mic, sprites, Praise Thee background patch), also from Figma
 vendor/qrcode.mjs     QR code generator, stored locally so it works offline
 tools/
   make_pixel_assets.py  regenerates the app icons and the four non-Figma stamps (pure Python)
   test-logic.mjs        logic tests (node tools/test-logic.mjs)
+  seed-firestore.html   loads the sample data into an empty Firestore database (needs an executive sign-in)
   phone.mjs             serve the app over Wi-Fi with a QR code for a phone (node tools/phone.mjs)
 ```
 
@@ -231,18 +288,22 @@ Bump the service worker cache version afterwards.
 
 ## 6. Known limitations
 
-- **No backend.** All data lives in the browser's localStorage on one device. Two-tab sync only works between tabs of the **same browser on the same device**; a student's phone and an organiser's laptop do not share data.
-- **One student per device.** Check-in marks "the student using this browser". Real QR scanning needs a camera library and a server, so the demo uses **Simulate check-in**.
+- **A student is one browser.** Students have no account, so their RSVPs do not follow them to another device, and clearing the browser's data loses access to them.
+- **Check-in does not sync between devices.** Check-ins and passport stamps are kept in the browser, and **Simulate check-in** marks "the student using this browser". Real QR scanning needs a camera library and check-ins stored in the database.
+- **Executive accounts are created by hand** in the Firebase console. There is no sign-up or password reset screen.
+- **Events cannot be deleted in the app,** only in the Firebase console.
+- **The free Firebase plan has daily limits** on reads and writes.
 - **Friend counts are invented** for the prototype.
-- **No real sign-in.** Anyone can switch to the Club executive role on Profile.
 - **Reminders are in-app only** (no push notifications). Adding the event to a calendar gives a real phone reminder through the .ics file.
 - **Clubs and most events are placeholder data**, apart from the three featured events.
-- If localStorage is blocked (some private browsing modes), changes are kept in memory and lost on reload.
+- If localStorage is blocked (some private browsing modes), choices kept in the browser are held in memory and lost on reload.
 - Event times are treated as Ghana time (UTC+0) when building calendar files.
 
 ## 7. Future work (out of scope for this prototype)
 
-- A real backend and accounts (university sign-in), so organisers and students share live data across devices.
+- Student accounts with the university email, so RSVPs and stamps follow a student to any device.
+- Check-ins stored in the database, so a stamp reaches the student's own phone.
+- Deleting or cancelling events in the app, and a screen for managing executive accounts.
 - Real push notifications for reminders and event updates.
 - Camera-based QR scanning for check-in.
 - Reading the student's timetable or Google Calendar automatically instead of tapping it in.

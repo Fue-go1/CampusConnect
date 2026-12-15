@@ -26,9 +26,9 @@
  *
  * Animations use the Web Animations API and are created paused.
  * initPosterMotion() plays a poster as soon as the event page opens (only
- * while it is on screen), and gives it a Pause / Play button (WCAG 2.2.2
- * Pause, Stop, Hide). With "reduce motion" on in the device settings, the
- * poster starts paused until the user presses Play.
+ * while it is on screen). The whole poster is its Pause / Play button, as in a
+ * video player (WCAG 2.2.2 Pause, Stop, Hide). With "reduce motion" on in the
+ * device settings, the poster starts paused until the user presses Play.
  */
 import { icons } from './icons.js';
 
@@ -362,9 +362,14 @@ export function posterStage(ev) {
   return spec ? `<div class="aposter__stage" aria-hidden="true">${spec.stage()}</div>` : '';
 }
 
-/** Pause / Play button drawn on each animated poster; initPosterMotion() shows it and sets its label. */
-export function motionToggle() {
-  return '<button type="button" class="motion-toggle" data-motion-toggle hidden></button>';
+/**
+ * Pause / Play button; initPosterMotion() shows it and sets its label.
+ * On an animated poster it covers the whole poster. With { corner: true } it is
+ * a small button in the corner, for a still poster whose page background moves:
+ * a large Play button there would suggest that the poster itself plays.
+ */
+export function motionToggle({ corner = false } = {}) {
+  return `<button type="button" class="motion-toggle${corner ? ' motion-toggle--corner' : ''}" data-motion-toggle="${corner ? 'background' : 'animation'}" hidden></button>`;
 }
 
 /**
@@ -431,13 +436,15 @@ export function setupPosterMotion(root) {
  *  - it moves only while at least a quarter of it is on screen and the tab
  *    is visible (no hidden work, saves battery);
  *  - its Pause / Play button stops or restarts it for as long as the
- *    screen is open.
+ *    screen is open. While it plays, the button's icon hides again when the
+ *    mouse has rested on the poster for a moment, so the poster can be watched.
  * `backdrop` is the event page's moving background, if any (backdropMotion.js);
  * the same button controls it. A choice to pause or play is kept while the user
  * stays on the page, because it is redrawn when someone RSVPs.
  * Returns a cleanup function for the screen to call when it is left.
  */
 const choice = { page: '', playing: false };
+const IDLE = 2200; // ms without mouse movement before the controls hide
 
 export function initPosterMotion(root, backdrop = null) {
   const motion = setupPosterMotion(root);
@@ -458,21 +465,32 @@ export function initPosterMotion(root, backdrop = null) {
   };
   const label = () => toggles.forEach((b) => {
     b.hidden = false;
-    b.innerHTML = playing
-      ? `${icons.pause}<span class="sr-only">Pause animation</span>`
-      : `${icons.play}<span class="sr-only">Play animation</span>`;
+    b.classList.toggle('is-playing', playing);
+    // The icon shows what a click does; the word shows what is happening now.
+    b.innerHTML = `<span class="sr-only">${playing ? 'Pause' : 'Play'} ${b.dataset.motionToggle}. </span>
+      <span class="motion-toggle__disc">${playing ? icons.pause : icons.play}</span>
+      <span class="motion-toggle__status">${playing ? 'Playing' : 'Paused'}</span>`;
   });
 
-  const onToggle = (e) => {
-    e.preventDefault();
-    e.stopPropagation();
+  let idleTimer;
+  const wake = () => {
+    toggles.forEach((b) => b.classList.remove('is-idle'));
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => toggles.forEach((b) => b.classList.add('is-idle')), IDLE);
+  };
+
+  const onToggle = () => {
     playing = !playing;
     choice.page = page;
     choice.playing = playing;
     label();
     sync();
+    wake();
   };
-  toggles.forEach((b) => b.addEventListener('click', onToggle));
+  toggles.forEach((b) => {
+    b.addEventListener('click', onToggle);
+    b.addEventListener('pointermove', wake);
+  });
 
   const io = 'IntersectionObserver' in window
     ? new IntersectionObserver((entries) => {
@@ -486,8 +504,10 @@ export function initPosterMotion(root, backdrop = null) {
   document.addEventListener('visibilitychange', sync);
   label();
   sync();
+  wake();
 
   return () => {
+    clearTimeout(idleTimer);
     io?.disconnect();
     document.removeEventListener('visibilitychange', sync);
     motion.destroy();
