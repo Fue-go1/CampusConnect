@@ -19,6 +19,7 @@ import { icons } from '../components/icons.js';
 import { toast } from '../components/toast.js';
 import { qrSvg } from '../components/qr.js';
 import { canPromptInstall, promptInstall, onInstallAvailabilityChange, isIOS, isStandalone } from '../pwa.js';
+import { AFTER_SIGN_IN } from './scan.js';
 
 /** Addresses that only work on this computer, so a phone cannot open them. */
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
@@ -52,10 +53,21 @@ function authErrorText(err) {
   return err?.message || 'Sign-in failed. Try again.';
 }
 
+let redraw = null;
+
 export default {
   title: 'Profile',
+  // Redrawn when data changes elsewhere, except while the executive is typing
+  // in the sign-in form: a redraw would clear the email and password.
+  keepOnSync: true,
+  onSync() {
+    const form = document.querySelector('#exec-signin-form');
+    if (form && (form.elements.email.value || form.elements.password.value)) return;
+    redraw?.();
+  },
 
-  render(main, { refresh }) {
+  render(main, { refresh, navigate }) {
+    redraw = refresh;
     const role = store.getRole();
     const profile = store.getProfile();
     const follows = store.get(KEYS.follows, []).map(getClub).filter(Boolean);
@@ -214,7 +226,11 @@ export default {
         } else {
           toast('Signed in, but no club is assigned to this account yet.', { type: 'info' });
         }
-        refresh();
+        // Signed in from a scanned check-in code: go back to it.
+        let back = null;
+        try { back = sessionStorage.getItem(AFTER_SIGN_IN); sessionStorage.removeItem(AFTER_SIGN_IN); } catch { /* private mode */ }
+        if (back && clubs.length) navigate(back);
+        else refresh();
       } catch (err) {
         errBox.textContent = authErrorText(err);
         errBox.hidden = false;

@@ -6,6 +6,8 @@
  *     always remain in localStorage
  *   - organiser updates produce the "Updated: venue changed to X" notice
  *   - RSVPs and follows sync across devices when Firebase is connected
+ *   - check-ins made by an executive at the door reach the student's own
+ *     device and give the passport stamp (see watchCheckins below)
  */
 import * as store from './store.js';
 import { KEYS } from './store.js';
@@ -24,14 +26,48 @@ export function isRemoteActive() {
   return remoteActive;
 }
 
-/** Subscribes to live Firestore changes (clubs, events, follows). */
+/** Subscribes to live Firestore changes (clubs, events, follows, check-ins). fn(kind, detail). */
 export function onRemoteUpdate(fn) {
   remoteListeners.add(fn);
   return () => remoteListeners.delete(fn);
 }
 
-function notifyRemote(kind) {
-  remoteListeners.forEach((fn) => fn(kind));
+function notifyRemote(kind, detail) {
+  remoteListeners.forEach((fn) => fn(kind, detail));
+}
+
+/* ------------------------------------------------------------ check-ins */
+
+// One listener per event the student RSVP'd to, on their own check-in
+// document. The passport reads check-ins from localStorage, so a check-in
+// made on the executive's phone is copied there, and the screen is told.
+const checkinWatches = new Map(); // eventId -> unsubscribe
+let checkinUid = '';
+
+function watchCheckins() {
+  if (!remoteActive || !fbMod) return;
+  const uid = fbMod.getCurrentUser()?.uid || '';
+  if (uid !== checkinUid) {
+    checkinWatches.forEach((off) => off());
+    checkinWatches.clear();
+    checkinUid = uid;
+  }
+  if (!uid) return;
+  const going = new Set(store.get(KEYS.rsvps, []));
+  checkinWatches.forEach((off, id) => {
+    if (!going.has(id)) { off(); checkinWatches.delete(id); }
+  });
+  going.forEach((id) => {
+    if (checkinWatches.has(id)) return;
+    checkinWatches.set(id, fbMod.watchMyCheckin(id, uid, (at) => {
+      const all = store.getCheckins();
+      if (Boolean(at) === Boolean(all[id])) return;
+      const next = { ...all };
+      if (at) next[id] = at; else delete next[id];
+      store.set(KEYS.checkins, next);
+      notifyRemote('checkin', { eventId: id, added: Boolean(at) });
+    }, (err) => console.warn('Check-in listener error:', err)));
+  });
 }
 
 async function getFirebaseModule() {
@@ -175,7 +211,8 @@ export async function loadData() {
       if (unsubRemote) unsubRemote();
       unsubRemote = fb.watchCollections({
         onClubs: (nextClubs) => { base.clubs = nextClubs; notifyRemote('clubs'); },
-        onEvents: (nextEvents) => { base.events = nextEvents; notifyRemote('events'); loadUploadedPosters(); },
+        // An RSVP changes the event's count, so this also runs after the student RSVPs.
+        onEvents: (nextEvents) => { base.events = nextEvents; notifyRemote('events'); loadUploadedPosters(); watchCheckins(); },
         onError: (err) => console.warn('Firestore listener error:', err),
       });
 
@@ -190,6 +227,9 @@ export async function loadData() {
         },
         (err) => console.warn('Follows listener error:', err),
       );
+      watchCheckins();
+      fb.onAuthChange(() => watchCheckins());
+      store.subscribe((key) => { if (key === KEYS.rsvps) watchCheckins(); });
       return base;
     }
     // Config is present, but collections are empty (before seeding): fall back to sample-data.json.

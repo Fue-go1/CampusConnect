@@ -3,12 +3,12 @@
  * The club's events with RSVP counts against capacity, so executives can
  * predict attendance. Each event has three actions:
  *   Edit / Send update  -> #/edit/:id   (time or venue changes notify students)
- *   Check-in            -> #/checkin/:id (QR code + "Simulate check-in")
+ *   Check-in            -> #/checkin/:id (guest list; "Simulate check-in" without Firebase)
  *   View                -> #/event/:id  (see it as students do)
  * Counts update live when the student tab RSVPs (two-tab sync).
  */
 import * as store from '../store.js';
-import { getClub, getClubEvents } from '../data.js';
+import { getClub, getClubEvents, isRemoteActive } from '../data.js';
 import { esc, formatWhen, eventStart, plural } from '../utils.js';
 import { screenHeader } from '../components/layout.js';
 import { emptyState } from '../components/eventCard.js';
@@ -31,7 +31,7 @@ function row(ev, checkedIn) {
     <div class="dash-card__stats">
       <p><strong>${ev.going}</strong> going${ev.capacity ? ` of ${ev.capacity}` : ''}${ev.isFull ? ' · full' : ''}</p>
       ${ev.capacity ? `<span class="meter" role="img" aria-label="${pct}% full"><span style="width:${pct}%"></span></span>` : ''}
-      <p class="hint">${checkedIn ? `${icons.check}<span>1 checked in on this device</span>` : '<span>No check-ins yet</span>'}</p>
+      ${isRemoteActive() ? '' : `<p class="hint">${checkedIn ? `${icons.check}<span>1 checked in on this device</span>` : '<span>No check-ins yet</span>'}</p>`}
     </div>
     <div class="dash-card__actions">
       <a class="btn btn--secondary btn--small" href="#/edit/${esc(ev.id)}">${icons.edit}Edit / Send update<span class="sr-only"> for ${esc(ev.title)}</span></a>

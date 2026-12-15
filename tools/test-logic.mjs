@@ -41,7 +41,10 @@ check('this week excludes Sun 20 Dec (9 days away)', !week.includes('e15'));
 /* ---- recommendations ---- */
 const tech = recommend(events, { interests: ['Tech'], busy: [], follows: [] }, { at });
 check('Tech interest recommends Intro to UX Design', tech.items.some((i) => i.event.id === 'e04'));
-check('reason label mentions the interest or friends', tech.items.filter((i) => i.kind !== 'new').every((i) => /Tech|friends/.test(i.reason)));
+check('reason label mentions the interest or the real number going', tech.items.filter((i) => i.kind !== 'new').every((i) => /Tech/.test(i.reason) || i.reason === `Popular: ${i.event.going} going`));
+const arts = recommend(events, { interests: ['Arts', 'Music', 'Tech', 'Career', 'Sports'], busy: [], follows: [] }, { at });
+check('no invented "friends" label', [...tech.items, ...arts.items].every((i) => !/friend/i.test(i.reason)));
+check('"Popular" only from 30 going', arts.items.filter((i) => i.kind === 'popular').every((i) => i.event.going >= 30) && arts.items.some((i) => i.kind === 'popular'));
 check('exactly one "Try something new" pick', tech.items.filter((i) => i.kind === 'new').length === 1);
 check('"Try something new" is not a Tech event', !tech.items.find((i) => i.kind === 'new').event.tags.includes('Tech'));
 check('at most 6 items (5 + 1 new)', tech.items.length <= 6);

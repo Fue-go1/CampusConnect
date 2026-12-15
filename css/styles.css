@@ -411,45 +411,40 @@ body:has(.sticky-cta) .toast-region { bottom: calc(var(--nav-h) + var(--safe-bot
 }
 
 /* Pause / Play (WCAG 2.2.2). The whole animated poster is the button, as in a
-   video player: pointing at it darkens the poster and shows the icon and the
-   state in the centre. The icon stays while paused; while playing it hides
-   when the mouse rests (is-idle, set in posterMotion.js). */
+   video player: pointing at it darkens the poster and shows the icon in the
+   centre. Both fade out when the mouse rests or soon after a click (is-idle,
+   set in posterMotion.js), and come back when the mouse moves. */
 .motion-toggle {
   position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%;
   padding: 0; border: 0; border-radius: inherit; cursor: pointer;
-  display: grid; place-content: center; justify-items: center; gap: 10px;
-  background: transparent; color: #fff; transition: background-color 0.2s;
+  display: grid; place-content: center;
+  background: transparent; color: #fff; transition: background-color 0.25s;
 }
 .motion-toggle__disc {
   display: grid; place-items: center; width: 68px; height: 68px; border-radius: 50%;
   background: rgb(20 16 26 / 0.78); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.35);
-  transition: opacity 0.2s;
+  opacity: 0; transition: opacity 0.25s;
 }
 .motion-toggle__disc .icon { width: 30px; height: 30px; }
 .motion-toggle__disc .icon path { fill: currentColor; }
-.motion-toggle__status {
-  padding: 3px 10px; border-radius: 999px; background: rgb(20 16 26 / 0.78);
-  font-size: var(--fs-xs); font-weight: 600; opacity: 0; transition: opacity 0.2s;
-}
-.motion-toggle.is-playing .motion-toggle__disc { opacity: 0; }
+.motion-toggle.is-idle, .motion-toggle.is-idle .motion-toggle__disc { transition-duration: 0.6s; }
 .motion-toggle:focus-visible { outline: 3px solid #fff; outline-offset: -6px; box-shadow: inset 0 0 0 3px var(--ink); background: rgb(20 16 26 / 0.42); }
-.motion-toggle:focus-visible :is(.motion-toggle__disc, .motion-toggle__status) { opacity: 1; }
+.motion-toggle:focus-visible .motion-toggle__disc { opacity: 1; }
 @media (hover: hover) {
-  .motion-toggle:hover:not(.is-playing.is-idle) { background: rgb(20 16 26 / 0.42); }
-  .motion-toggle:hover:not(.is-playing.is-idle) :is(.motion-toggle__disc, .motion-toggle__status) { opacity: 1; }
+  .motion-toggle:hover:not(.is-idle) { background: rgb(20 16 26 / 0.42); }
+  .motion-toggle:hover:not(.is-idle) .motion-toggle__disc { opacity: 1; }
 }
-/* Touch screens have no hover, so a small pause icon stays in the corner. */
+/* Touch screens have no hover, so a small icon stays in the corner: Pause
+   while the poster plays, Play while it is paused. A tap anywhere switches. */
 @media (hover: none) {
-  .motion-toggle.is-playing { place-content: end; padding: 12px; }
-  .motion-toggle.is-playing .motion-toggle__disc { opacity: 1; width: 32px; height: 32px; }
-  .motion-toggle.is-playing .motion-toggle__disc .icon { width: 16px; height: 16px; }
-  .motion-toggle.is-playing .motion-toggle__status { display: none; }
+  .motion-toggle { place-content: end; padding: 12px; }
+  .motion-toggle .motion-toggle__disc { opacity: 1; width: 32px; height: 32px; }
+  .motion-toggle .motion-toggle__disc .icon { width: 16px; height: 16px; }
 }
 /* Still poster on a moving background: a small 44 x 44 px button in the corner. */
 .motion-toggle.motion-toggle--corner { inset: auto 6px 6px auto; width: 44px; height: 44px; padding: 0; border-radius: 50%; place-content: center; background: none; }
 .motion-toggle--corner .motion-toggle__disc.motion-toggle__disc { width: 32px; height: 32px; opacity: 1; }
 .motion-toggle--corner .motion-toggle__disc .icon { width: 16px; height: 16px; }
-.motion-toggle--corner .motion-toggle__status { display: none; }
 .motion-toggle--corner:hover .motion-toggle__disc { background: rgb(20 16 26 / 0.95); }
 .motion-toggle--corner:focus-visible { outline-color: var(--ink); outline-offset: 1px; box-shadow: 0 0 0 5px #fff; }
 .event-media:not(:has(.poster-img)) .motion-toggle { display: none; }  /* poster failed to load */
@@ -484,7 +479,7 @@ body:has(.ebackdrop.edge-fade img) > .edge-fade { display: none; }
    page colour. Text on it uses darker colours to keep at least 4.5:1. */
 .ebackdrop { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
 .ebackdrop:not(.edge-fade) { z-index: -1; }
-.ebackdrop img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(28px) brightness(1.3) saturate(1.8); transform: scale(1.7); will-change: transform; }
+.ebackdrop img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(28px) brightness(1.3) saturate(1.8); transform: scale(1.8); will-change: transform; }
 .ebackdrop::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to bottom, rgb(249 246 241 / 0.72), rgb(249 246 241 / 0.84)); }
 /* One soft light area behind the text column (not a box per line), so the text
    stays calm to read while the background moves (backdropMotion.js). */
@@ -671,6 +666,15 @@ input:hover, select:hover, textarea:hover { border-color: var(--ink-2); }
 .phone-qr__url { font-size: var(--fs-xs); color: var(--muted); word-break: break-all; margin: 0; }
 .checked-in { display: flex; gap: var(--space-2); align-items: center; color: var(--success); font-weight: 600; font-size: var(--fs-sm); }
 .checked-in span { color: var(--ink); font-weight: 500; }
+/* Check-in: the live guest list (checkin.js) and a scanned student (scan.js) */
+.guest-list { list-style: none; display: grid; gap: var(--space-2); margin-top: var(--space-3); }
+.guest { display: flex; align-items: center; gap: var(--space-3); min-height: 52px; padding: 6px 6px 6px var(--space-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.guest__id { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.guest__done { display: inline-flex; align-items: center; gap: 4px; color: var(--success); font-weight: 600; font-size: var(--fs-sm); }
+.guest__done .icon { width: 1rem; height: 1rem; }
+.scan-who { display: grid; gap: 2px; padding: var(--space-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.scan-who span { font-size: var(--fs-sm); color: var(--muted); }
+.scan-who strong { font-size: var(--fs-xl, 1.5rem); }
 
 .link-list { list-style: none; display: grid; gap: var(--space-1); }
 .link-list li { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; }
@@ -863,9 +867,6 @@ input:hover, select:hover, textarea:hover { border-color: var(--ink-2); }
 .avatars span { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--bg); background: #D9CBE0; }
 .avatars span:nth-child(2) { background: #F3C9D7; margin-left: -8px; }
 .avatars span:nth-child(3) { background: #C9DCEB; margin-left: -8px; }
-.avatars--initials span { display: grid; place-items: center; color: #fff; font-size: 10px; font-weight: 600; background: var(--accent); }
-.avatars--initials span:nth-child(2) { background: var(--ink); }
-.avatars--initials span:nth-child(3) { background: var(--muted); }
 .dabout { display: grid; gap: 8px; }
 .dabout__title { font-family: var(--font-body); font-weight: 600; font-size: 15px; }
 .dabout .prose { color: var(--muted); font-size: var(--fs-sm); line-height: 21px; }

@@ -99,7 +99,7 @@ Use **two devices**, for example a phone as the student and a laptop as the orga
 2. Open an event, tap **RSVP**, then **Add to calendar**. The number going also changes on the laptop, without reloading.
 3. **Organiser (laptop):** open **Profile**, sign in under *Club executive sign-in*, and choose the club under **Posting for** if the account has more than one. On **Dashboard**, open **Edit / Send update** for an event, change the venue and save. The student sees an "Updated: venue changed to ..." notice.
 4. On the laptop, open **Create**, fill in the form (watch the live preview), add a poster picture and an animation, and **Publish**. If the date is within 7 days, a category matches the student's interests and it does not clash with a class, the event can appear in their "For you" list.
-5. **Check-in** works inside one browser only (see Known limitations). Show it in the organiser's window: **Check-in**, then **Simulate check-in**, then switch to the Student view on **Profile** and open **Passport** to see the stamp.
+5. **Check-in:** on the student's phone, open **My events**: an event starting within 24 hours shows its check-in code. On the organiser's phone (signed in), scan the code with the camera app and tap **Check in**. The student's phone shows "Checked in. New passport stamp!" and the stamp appears in **Passport**. With only one phone, use **Dashboard > Check-in** on the laptop instead: it lists everyone who RSVP'd, with a **Check in** button for each.
 
 **Tips for the demo**
 
@@ -119,7 +119,7 @@ Use **two devices**, for example a phone as the student and a laptop as the orga
 | Event detail | `#/event/:id` | Date, time, venue with Directions (Google Maps), cost, what to bring, description, number going. Large RSVP button at the bottom. Save, Share (Web Share API, falling back to copy), Add to calendar (.ics with a 1-hour reminder, or Google Calendar). Shows organiser updates. |
 | Club directory | `#/clubs` | All clubs with search and a category filter. |
 | Club profile | `#/club/:id` | Description, meeting times, how to join, upcoming events, **Follow** (followed clubs' events get "From a club you follow" and a boost). |
-| My events | `#/my-events` | Tabs for **Going** and **Saved**. In-app reminder for events starting within 24 hours. A check-in **QR code** for each RSVP'd event (event id + student id). |
+| My events | `#/my-events` | Tabs for **Going** and **Saved**. In-app reminder for events starting within 24 hours. A check-in **QR code** for each RSVP'd event: a link that an executive scans at the door. The stamp arrives on the student's phone a moment later. |
 | Campus passport | `#/passport` | Events attended, categories tried and stamps still to unlock; a pixel-art stamp for each event checked in to, a locked tile for each category not tried yet, a "Next: try a … event" nudge, and an attendance record. |
 | Profile | `#/profile` | Interests and timetable, followed clubs, install app, and the club executive sign-in. Signed-in executives can switch between the Student and Club executive views and choose the club they post for. |
 
@@ -132,7 +132,8 @@ There is no sign-up screen. An administrator creates each executive's account an
 | Dashboard | `#/dashboard` | The club's events with RSVP counts against capacity, and **Edit / Send update**, **Check-in** and **View** for each. |
 | Create event | `#/create` | Form with **live preview** of the card and full page, an optional **poster picture** with a choice of animation, inline validation, **Save draft** (kept on this device and restored next time), then a success screen with **Share to WhatsApp** and **Copy link**. |
 | Edit / Send update | `#/edit/:id` | Same form, pre-filled. The picture and its animation can be changed or removed. Changing the date, time or venue marks the event as updated for students, with an optional message. |
-| Check-in | `#/checkin/:id` | QR code for the event, check-in count, and **Simulate check-in** (marks the student on this device as attended and awards a stamp). |
+| Check-in | `#/checkin/:id` | Live list of everyone who RSVP'd, with the time each was checked in and a **Check in** or **Undo** button for each (for a code that will not scan), plus the event's own QR code. Without Firebase it has **Simulate check-in** instead. |
+| Scanned check-in code | `#/scan/:event/:student` | Opens when an executive scans a student's code with the phone's camera: the student ID and one large **Check in** button. Someone who is not an executive of that club is told what the code is for, and can sign in from there. |
 
 ### Where the data is kept
 
@@ -140,38 +141,42 @@ There is no sign-up screen. An administrator creates each executive's account an
 | --- | --- |
 | Clubs, events and the number going | Interests and class timetable (kept private on purpose) |
 | RSVPs and followed clubs, under an anonymous ID | Saved events and event drafts |
-| Uploaded poster pictures | Check-ins and passport stamps |
+| Uploaded poster pictures | Passport stamps (a copy of the student's own check-ins) |
+| Check-ins at the door |  |
 
 Students do not create an account: each browser gets an anonymous Firebase ID. The rules in `firestore.rules` decide who can change what:
 
 - Executives can create and edit events only for their own clubs.
 - A student can add or remove only their own RSVP, the count can change only together with that RSVP, and it cannot pass the event's capacity.
 - Follows can be read only by their owner.
+- Only an executive of the event's club can check a student in, only if that student RSVP'd, and the time is set by the server. A student can read only their own check-in.
 - Everything not listed in the rules is refused.
 
 ### How the recommendations work (`js/recommend.js`)
 
 1. Take events that have not ended and start within the next 7 days.
 2. Remove events that **clash** with a busy timetable slot. Two time ranges overlap when each starts before the other ends. Weekend events and events whose time is not confirmed are never treated as clashes. The feed says how many events were hidden.
-3. Keep events that match an interest or come from a followed club, and score them: +3 followed club, +2 per matching interest, +1 if four or more friends are going, +3 if published in the last 2 days, and up to +1 for how full the event is.
-4. Show the top 5 in date order, each with the strongest reason: "From a club you follow", "N friends are going" or "Because you picked Tech".
+3. Keep events that match an interest or come from a followed club, and score them: +3 followed club, +2 per matching interest, +3 if published in the last 2 days, and up to +1 for how full the event is.
+4. Show the top 5 in date order, each with the strongest reason: "From a club you follow", "Popular: 41 going" (30 or more RSVPs, using the real count) or "Because you picked Tech".
 5. Add one **Try something new** event from a category the student did not pick.
 
-If the student skipped set-up, the five most popular events this week are shown instead. The "friends going" number is invented for the prototype: it is worked out from the event id, so it stays the same on every visit.
+If the student skipped set-up, the five most popular events this week are shown instead.
+
+*Design change:* an earlier version labelled some events "N friends are going" and gave them a small boost. The app has no friends feature, so the number was invented. On a public app with real students that would be false social proof, a dark pattern, so it was replaced with the real RSVP count. A friends feature needs student accounts (see Future work).
 
 ### HCI principles in the design
 
 | Principle | Where |
 | --- | --- |
 | Visibility of system status, gulf of evaluation | A toast confirms every action (RSVP, save, follow, publish, check-in, update). Buttons change state ("Going ✓", "Following"). Live preview while creating an event. Offline banner. |
-| Fitts's law | Bottom navigation and the main action (RSVP, Follow, Publish, Simulate check-in) are large and in the lower, thumb-reach part of the screen. Touch targets are at least 44 px; primary buttons are 48 to 56 px. Whole event cards are tappable. |
+| Fitts's law | Bottom navigation and the main action (RSVP, Follow, Publish, Check in) are large and in the lower, thumb-reach part of the screen. Touch targets are at least 44 px; primary buttons are 48 to 56 px. Whole event cards are tappable. |
 | Hick's law | "This week for you" is capped at 6 events. Discover has only three filters. Executives see 3 menu items. First-launch set-up hides the menu so there is one task. |
 | Consistency | One event card component everywhere; one button style per role (primary, secondary, text); the same wording ("RSVP", "Going", "Saved", "Updated"). |
 | Error prevention and recovery | Inline validation on create/edit (required fields, end after start, no past dates, start not already passed, at most 2 categories, capacity not below RSVPs). Undo in the toast after un-RSVP, unsave, unfollow and clearing the timetable. A confirm step before resetting data. Friendly empty states and a retry screen if data fails to load. |
 | Accessibility (WCAG 2.1 AA) | Text contrast at least 4.5:1; visible focus rings; semantic HTML (headings, lists, tables, fieldsets, `dl`); labels on all inputs; alt text on posters and stamps; state never shown by colour alone (ticks, "Class" text, badges with words, nav indicator bar); `prefers-reduced-motion` turns off transitions and starts the poster animations paused; everything that moves by itself can be paused (2.2.2 Pause, Stop, Hide), by mouse, touch or keyboard; sizes in `rem` so text can be enlarged; skip link; focus moves to each new screen's heading; toasts announced via `aria-live`; arrow-key navigation in the timetable grid and the My events tabs (mouse drag-to-select in the timetable is a shortcut; tapping or the keyboard still sets each hour). |
 | User control and freedom (animated posters) | Posters only move on the event page the student chose to open, never in the feed. One click on the poster pauses it and the page background. Nothing moves while the tab is hidden. |
 | Consistency with other products (Jakob's law) | Animated posters are paused and played like a video: point at the poster, then click anywhere on it. |
-| Signifiers and feedback | Pointing at an event card darkens its poster, which shows that the card can be clicked. Pointing at an animated poster shows whether it is "Playing" or "Paused". A soft fade at the top and bottom of the screen shows that there is more to scroll to. |
+| Signifiers and feedback | Pointing at an event card darkens its poster, which shows that the card can be clicked. Pointing at an animated poster shows its Pause or Play icon. A soft fade at the top and bottom of the screen shows that there is more to scroll to. |
 | Recognition rather than recall | Reason labels explain each recommendation; the hidden-by-clash count explains what is missing. |
 
 ### PWA
@@ -196,8 +201,8 @@ How the animations work: the flat PNG stays underneath, so the poster still show
 
 Keeping the user in control:
 
-- The poster starts playing when the page opens, and the whole poster is its Pause / Play button, as in a video player. Pointing at it darkens the poster and shows the icon and the word "Playing" or "Paused" in the centre. The controls hide again when the mouse rests for about two seconds, and stay while the poster is paused.
-- Touch screens have no hover, so a small pause icon stays in the corner while the poster plays. Tapping anywhere on the poster pauses it.
+- The poster starts playing when the page opens, and the whole poster is its Pause / Play button, as in a video player. Pointing at it darkens the poster and shows the Pause or Play icon in the centre. The icon and the darkening fade out when the mouse rests for about 1.5 seconds, or soon after a click, and come back when the mouse moves.
+- Touch screens have no hover, so a small icon stays in the corner: Pause while the poster plays, Play while it is paused. Tapping anywhere on the poster switches.
 - Keyboard: Tab to the poster, then Space or Enter. This meets WCAG 2.2.2 (Pause, Stop, Hide).
 - The same button pauses the moving page background. On still posters it is a small button in the corner, because a large Play button would suggest that the poster itself moves.
 - With reduced motion set on the device, everything starts paused until the user presses Play.
@@ -214,7 +219,7 @@ Keeping the user in control:
 
 ### Event page background and scroll fade
 
-- The event's poster, enlarged and blurred under a light wash, fills the background of its page and drifts slowly in a 26-second loop (`js/components/backdropMotion.js`). Text on it uses slightly darker colours, with a soft light area behind the text column, to keep at least 4.5:1 contrast.
+- The event's poster, enlarged and blurred under a light wash, fills the background of its page and moves (`js/components/backdropMotion.js`). With a mouse it is a parallax effect: the background glides away from the pointer and tilts slightly, as if it sat behind the page. On touch screens it drifts by itself in a 20-second loop. The poster's Pause / Play control stops it in both cases, and it starts still when the device asks for reduced motion. Text on it uses slightly darker colours, with a soft light area behind the text column, to keep at least 4.5:1 contrast.
 - Content fades softly over 40 px at the top and bottom of the screen while scrolling (`js/components/scrollFade.js`).
 
 ### PC layout (Figma page "Desktop (PC)", frames D01 to D08)
@@ -262,7 +267,7 @@ js/
                       posterUpload.js (prepares uploaded pictures), backdropMotion.js (moving
                       event page background), scrollFade.js (fade at the screen edges)
   screens/            one module per screen (setup, discover, event, clubs, club,
-                      myEvents, passport, profile, create, dashboard, checkin)
+                      myEvents, passport, profile, create, dashboard, checkin, scan)
 fonts/                Inter, Fraunces, Space Mono (woff2, stored locally for offline use)
 icons/                app icons (pixel art); icons/nav/ holds the sidebar icons from Figma
 stamps/               passport stamps, one per category (music, tech, arts and faith from Figma)
@@ -289,11 +294,11 @@ Bump the service worker cache version afterwards.
 ## 6. Known limitations
 
 - **A student is one browser.** Students have no account, so their RSVPs do not follow them to another device, and clearing the browser's data loses access to them.
-- **Check-in does not sync between devices.** Check-ins and passport stamps are kept in the browser, and **Simulate check-in** marks "the student using this browser". Real QR scanning needs a camera library and check-ins stored in the database.
+- **Check-in uses the phone's own camera app.** The executive must already be signed in on that phone's browser. If the camera app opens the link in a different browser, they sign in there once.
+- **A student must RSVP before they can be checked in,** because a check-in is linked to their RSVP. Walk-ins can RSVP at the door first.
 - **Executive accounts are created by hand** in the Firebase console. There is no sign-up or password reset screen.
 - **Events cannot be deleted in the app,** only in the Firebase console.
 - **The free Firebase plan has daily limits** on reads and writes.
-- **Friend counts are invented** for the prototype.
 - **Reminders are in-app only** (no push notifications). Adding the event to a calendar gives a real phone reminder through the .ics file.
 - **Clubs and most events are placeholder data**, apart from the three featured events.
 - If localStorage is blocked (some private browsing modes), choices kept in the browser are held in memory and lost on reload.
@@ -301,11 +306,10 @@ Bump the service worker cache version afterwards.
 
 ## 7. Future work (out of scope for this prototype)
 
-- Student accounts with the university email, so RSVPs and stamps follow a student to any device.
-- Check-ins stored in the database, so a stamp reaches the student's own phone.
+- Student accounts with the university email, so RSVPs and stamps follow a student to any device, and students can add friends and see which friends are going.
 - Deleting or cancelling events in the app, and a screen for managing executive accounts.
 - Real push notifications for reminders and event updates.
-- Camera-based QR scanning for check-in.
+- A scanner inside the app, so an executive can check in a queue of students without switching between the camera and the browser.
 - Reading the student's timetable or Google Calendar automatically instead of tapping it in.
 - Ticketing and payments for paid events.
 - Chat, comments or social feeds (deliberately left out: WhatsApp and Instagram already do this).

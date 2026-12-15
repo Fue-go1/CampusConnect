@@ -6,7 +6,7 @@
  * Routing: the part of the URL after # picks the screen, e.g.
  *   #/discover   #/event/e01   #/club/tech   #/my-events   #/passport
  *   #/profile    #/setup       #/create      #/edit/e04    #/dashboard
- *   #/checkin/e04
+ *   #/checkin/e04  #/scan/e04/{student uid} (a student's check-in code)
  * Each screen is a module in js/screens/ exporting
  *   { title, roles?, keepOnSync?, render(main, ctx) }
  * render() may return a cleanup function that runs when leaving the screen.
@@ -32,11 +32,12 @@ import profile from './screens/profile.js';
 import create from './screens/create.js';
 import dashboard from './screens/dashboard.js';
 import checkin from './screens/checkin.js';
+import scan from './screens/scan.js';
 
 const ROUTES = {
   setup, discover, event: eventDetail, clubs, club,
   'my-events': myEvents, passport, profile,
-  create, edit: create, dashboard, checkin,
+  create, edit: create, dashboard, checkin, scan,
 };
 
 const main = document.getElementById('main');
@@ -47,8 +48,8 @@ const historyStack = []; // our own record of visited hashes, for the Back butto
 /** Splits "#/event/e01" into { name: "event", param: "e01" }. */
 function parseHash() {
   const raw = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
-  const [name = '', param = ''] = raw.split('/');
-  return { name, param, hash: location.hash || '#/' };
+  const [name = '', ...rest] = raw.split('/');
+  return { name, param: rest.join('/'), hash: location.hash || '#/' };
 }
 
 function defaultRoute() {
@@ -311,7 +312,14 @@ async function start() {
   }
 
   let knownUpdates = new Map(getEvents().map((ev) => [ev.id, ev.update?.updatedAt || null]));
-  onRemoteUpdate((kind) => {
+  onRemoteUpdate((kind, detail) => {
+    // An executive checked this student in at the door, on their own phone.
+    if (kind === 'checkin' && detail?.added) {
+      const ev = getEvent(detail.eventId);
+      toast(`Checked in${ev ? ` at ${ev.title}` : ''}. New passport stamp!`, {
+        action: 'See passport', onAction: () => navigate('#/passport'), duration: 9000,
+      });
+    }
     if (kind === 'events' && store.getRole() === 'student') {
       getEvents().forEach((ev) => {
         const prev = knownUpdates.get(ev.id);

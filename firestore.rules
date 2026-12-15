@@ -69,6 +69,14 @@ rules_version = '2';
 //   - studentId: string (optional, 1..40 chars)
 //   - createdAt: timestamp or ISO string (optional)
 //
+// Subcollection: events/{eventId}/checkins
+// Document ID: uid of the student (the same id as their RSVP)
+// Fields:
+//   - uid: string (required, == document uid)
+//   - studentId: string (optional, 1..40 chars)
+//   - checkedInAt: timestamp (required, the server time of the check-in)
+//   - by: string (required, uid of the executive who checked them in)
+//
 // Subcollection: users/{uid}/follows
 // Document ID: clubId
 // Fields:
@@ -433,6 +441,26 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/events/$(eventId)/rsvps/$(uid)) &&
           getAfter(/databases/$(database)/documents/events/$(eventId)).data.rsvpCount ==
             get(/databases/$(database)/documents/events/$(eventId)).data.rsvpCount - 1;
+      }
+
+      // Check-ins at the door. An executive of the event's club checks in a
+      // student who RSVP'd (by scanning the code in the student's My events).
+      // The student can read only their own check-in, which gives them the
+      // passport stamp. A check-in cannot be changed, only removed (Undo).
+      match /checkins/{uid} {
+        allow read: if isOwner(uid) || isEventClubExec(eventId);
+
+        allow create: if isEventClubExec(eventId) &&
+          exists(/databases/$(database)/documents/events/$(eventId)/rsvps/$(uid)) &&
+          hasOnlyAllowedFields(['uid', 'studentId', 'checkedInAt', 'by']) &&
+          request.resource.data.uid == uid &&
+          request.resource.data.by == request.auth.uid &&
+          request.resource.data.checkedInAt == request.time &&
+          isValidOptionalString(request.resource.data, 'studentId', 1, 40);
+
+        allow update: if false;
+
+        allow delete: if isEventClubExec(eventId);
       }
     }
 

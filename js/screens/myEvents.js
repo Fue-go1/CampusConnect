@@ -3,8 +3,9 @@
  * Two tabs: Going (RSVP'd) and Saved.
  *  - In-app reminder banner on events starting within 24 hours
  *    ("Starts in 2 hours at Room 203"); the app has no push notifications.
- *  - Each RSVP'd event has a check-in QR code holding the event id and this
- *    student's id. The organiser scans it at the door (simulated in the demo).
+ *  - Each RSVP'd event has a check-in QR code: a link to #/scan/{event}/{student}.
+ *    A club executive scans it at the door with their phone's camera, the app
+ *    opens and checks the student in (scan.js), and the stamp arrives here.
  *  - Works offline: everything here comes from data cached on the phone.
  *
  * Both layouts (Figma 06 and D06) have a segmented control for the tabs and
@@ -17,8 +18,8 @@
  */
 import * as store from '../store.js';
 import { KEYS } from '../store.js';
-import { getEvents, updateText } from '../data.js';
-import { esc, eventStart, relativeTime, now, plural, isDesktop, formatWhen, friendlyDate, formatTime } from '../utils.js';
+import { getEvents, updateText, isRemoteActive } from '../data.js';
+import { esc, eventStart, relativeTime, now, plural, isDesktop, formatWhen, friendlyDate, formatTime, appLink } from '../utils.js';
 import { emptyState, eventMedia, eventBadges, posterThumb } from '../components/eventCard.js';
 import { icons, figIcon } from '../components/icons.js';
 import { qrSvg } from '../components/qr.js';
@@ -27,9 +28,14 @@ import { toast } from '../components/toast.js';
 let activeTab = 'going';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Text stored in a check-in QR code. */
-export function checkinPayload(eventId, studentId) {
-  return `CAMPUSCONNECT:CHECKIN:${eventId}:${studentId}`;
+/**
+ * The link in a check-in QR code. A phone's camera opens it like any web
+ * link. It holds the student's Firebase user id, which their RSVP is stored
+ * under (in local mode, the student ID).
+ */
+export function checkinLink(eventId, studentId) {
+  const uid = isRemoteActive() ? store.getExecAuth().uid : '';
+  return appLink(`#/scan/${encodeURIComponent(eventId)}/${encodeURIComponent(uid || studentId)}`);
 }
 
 /* ---------------------------------------------------------- phone cards */
@@ -63,7 +69,7 @@ function phoneCheckin(ev, studentId, checkins) {
     return `<p class="checked-in">${icons.check}<span>Checked in. Stamp added to your <a href="#/passport">passport</a>.</span></p>`;
   }
   if (ev.isPast || !startsSoon(ev)) return '';
-  return `${qrSvg(checkinPayload(ev.id, studentId), `Check-in code for ${ev.title}`)}
+  return `${qrSvg(checkinLink(ev.id, studentId), `Check-in code for ${ev.title}`)}
     <div><p class="mcard__code-label">Check-in code</p>
       <p class="mcard__code-text">Show this at the door to check in and collect your passport stamp.</p>
       <p class="mcard__code-id">Student ID: <span class="mono">${esc(studentId)}</span></p></div>`;
@@ -79,7 +85,7 @@ function deskCheckin(ev, studentId, checkins) {
     return `<p class="checked-in">${icons.check}<span>Checked in. Stamp added to your <a href="#/passport">passport</a>.</span></p>`;
   }
   if (ev.isPast) return '';
-  const code = qrSvg(checkinPayload(ev.id, studentId), `Check-in code for ${ev.title}`);
+  const code = qrSvg(checkinLink(ev.id, studentId), `Check-in code for ${ev.title}`);
   const text = `<p class="mrow__code-label">Check-in code</p>
     <p class="mrow__code-text">Show this at the door to check in and collect your passport stamp. Student ID: <span class="mono">${esc(studentId)}</span></p>`;
   if (startsSoon(ev)) {

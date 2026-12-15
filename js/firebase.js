@@ -249,6 +249,66 @@ export async function setFollow(clubId, following) {
   }
 }
 
+/* ------------------------------------------------------------ check-ins */
+
+/** The student's RSVP for an event (executives of the event's club only), or null. */
+export async function getRsvpRecord(eventId, uid) {
+  await initFirebase();
+  const { doc, getDoc } = sdk.fsMod;
+  const snap = await getDoc(doc(db, 'events', eventId, 'rsvps', uid));
+  return snap.exists() ? snap.data() : null;
+}
+
+/** When the student was checked in (ISO string), or null. */
+export async function getCheckin(eventId, uid) {
+  await initFirebase();
+  const { doc, getDoc } = sdk.fsMod;
+  const snap = await getDoc(doc(db, 'events', eventId, 'checkins', uid));
+  return snap.exists() ? toIso(snap.data().checkedInAt) : null;
+}
+
+/** Executive: checks a student in (on = true) or removes the check-in. */
+export async function setCheckin(eventId, uid, studentId, on) {
+  await initFirebase();
+  const { doc, setDoc, deleteDoc, serverTimestamp } = sdk.fsMod;
+  const ref = doc(db, 'events', eventId, 'checkins', uid);
+  if (!on) return deleteDoc(ref);
+  const data = { uid, checkedInAt: serverTimestamp(), by: currentUser.uid };
+  if (studentId) data.studentId = String(studentId).slice(0, 40);
+  return setDoc(ref, data);
+}
+
+/** Executive: live list of who RSVP'd and who is checked in. callback({ rsvps: [{ uid, studentId }], checkins: { uid: ISO } }). */
+export function watchAttendance(eventId, callback, onError) {
+  if (!db) return () => {};
+  const { collection, onSnapshot } = sdk.fsMod;
+  const state = { rsvps: null, checkins: null };
+  const send = () => { if (state.rsvps && state.checkins) callback({ ...state }); };
+  const a = onSnapshot(collection(db, 'events', eventId, 'rsvps'), (snap) => {
+    state.rsvps = snap.docs.map((d) => ({ uid: d.id, studentId: d.data().studentId || '' }));
+    send();
+  }, onError);
+  const b = onSnapshot(collection(db, 'events', eventId, 'checkins'), (snap) => {
+    state.checkins = Object.fromEntries(snap.docs.map((d) => [d.id, toIso(d.data().checkedInAt)]));
+    send();
+  }, onError);
+  return () => { a(); b(); };
+}
+
+/** Student: listens to their own check-in for one event. callback(ISO string or null). */
+export function watchMyCheckin(eventId, uid, callback, onError) {
+  if (!db || !uid) return () => {};
+  const { doc, onSnapshot } = sdk.fsMod;
+  return onSnapshot(doc(db, 'events', eventId, 'checkins', uid),
+    (snap) => callback(snap.exists() ? toIso(snap.data().checkedInAt) : null), onError);
+}
+
+// A server time is null in the moment before the server confirms it.
+function toIso(value) {
+  if (value && typeof value.toDate === 'function') return value.toDate().toISOString();
+  return typeof value === 'string' ? value : new Date().toISOString();
+}
+
 /* ----------------------------------------------------- exec event writes */
 
 export async function createEvent(fields, clubId) {

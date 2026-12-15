@@ -48,15 +48,11 @@ export function clashes(ev, busy) {
 }
 
 /**
- * Fake "friends going" count for the prototype. It is derived from the
- * event id so it stays the same on every visit, and it is never more than
- * the number of people actually going.
+ * An event with this many RSVPs or more is labelled "Popular". The number
+ * shown is the real RSVP count. (An earlier version showed an invented
+ * "N friends are going"; the app has no friends feature, so it was removed.)
  */
-export function friendsGoing(ev) {
-  let hash = 0;
-  for (const ch of String(ev.id)) hash = (hash * 31 + ch.charCodeAt(0)) % 9973;
-  return Math.min(hash % 6, ev.going || 0);
-}
+export const POPULAR_AT = 30;
 
 /** Events that have not ended and start within the next 7 days. */
 export function thisWeek(events, at = now()) {
@@ -73,7 +69,6 @@ const popularity = (ev) => (ev.capacity ? ev.going / ev.capacity : 0);
  * Scoring (higher is better), used to pick the most relevant few events:
  *   +3  the event is from a club the student follows
  *   +2  for each of the event's tags the student picked as an interest
- *   +1  four or more friends are going
  *   +3  the event was published by a club executive in the last 2 days
  *       (so a brand-new event is not pushed out by older, fuller ones)
  *   +0..1  how full the event is (a light popularity signal)
@@ -106,15 +101,14 @@ export function recommend(events, { interests = [], busy = [], follows = [] } = 
     const matched = (ev.tags || []).filter((t) => interests.includes(t));
     const followed = follows.includes(ev.clubId);
     if (!matched.length && !followed) continue;
-    const friends = friendsGoing(ev);
     const fresh = ev.createdAt && at - new Date(ev.createdAt) < 2 * 24 * 3600 * 1000;
-    const score = (followed ? 3 : 0) + matched.length * 2 + (friends >= 4 ? 1 : 0) + (fresh ? 3 : 0) + popularity(ev);
+    const score = (followed ? 3 : 0) + matched.length * 2 + (fresh ? 3 : 0) + popularity(ev);
 
     // The reason label explains *why* the event is here (the strongest reason wins).
     let reason;
     let kind;
     if (followed) { reason = 'From a club you follow'; kind = 'follow'; }
-    else if (friends >= 4) { reason = `${friends} friends are going`; kind = 'friends'; }
+    else if (ev.going >= POPULAR_AT) { reason = `Popular: ${ev.going} going`; kind = 'popular'; }
     else { reason = `Because you picked ${matched[0]}`; kind = 'interest'; }
     scored.push({ event: ev, reason, kind, score });
   }

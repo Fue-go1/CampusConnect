@@ -22,7 +22,6 @@ import { KEYS } from '../store.js';
 import { getEvent, updateText } from '../data.js';
 import { downloadICS, googleCalendarLink } from '../calendar.js';
 import { esc, formatDate, formatTimeRange, friendlyDate, directionsLink, appLink, eventStart, relativeTime, now, isDesktop, initials, formatLongDate } from '../utils.js';
-import { friendsGoing } from '../recommend.js';
 import { toggleRsvp, toggleSave, toggleFollow } from '../actions.js';
 import { screenHeader } from '../components/layout.js';
 import { eventMedia, emptyState } from '../components/eventCard.js';
@@ -117,7 +116,6 @@ export default {
     const backdrop = ev.poster ? ['ebackdrop', 'ebackdrop edge-fade']
       .map((cls) => `<div class="${cls}" aria-hidden="true"><img src="${esc(ev.poster)}" alt="" data-fallback></div>`).join('') : '';
     const following = store.get(KEYS.follows, []).includes(ev.clubId);
-    const friends = ev.isPast ? 0 : friendsGoing(ev);
     const followBtn = !isExec && ev.club
       ? `<button type="button" class="chip host__follow" id="follow-btn" aria-pressed="${following}">${following ? `${icons.check}Following` : 'Follow'}<span class="sr-only"> ${esc(ev.club.name)}</span></button>`
       : '';
@@ -151,7 +149,7 @@ export default {
             </dl>
             <p class="going-line">
               <span class="avatars" aria-hidden="true"><span></span><span></span><span></span></span>
-              <span><strong>${ev.going} going</strong>${friends && !isExec ? ` · ${friends} friend${friends === 1 ? '' : 's'}` : ''}${esc(spots)}</span>
+              <span><strong>${ev.going} going</strong>${esc(spots)}</span>
             </p>
             ${ev.capacity ? `<span class="meter meter--desk" aria-hidden="true"><span style="width:${fillPercent}%"></span></span>` : ''}
             <section class="dabout" aria-labelledby="about-title">
@@ -207,8 +205,8 @@ export default {
             <dd><strong>${esc(free ? 'Free entry' : ev.cost)}</strong><span>${esc(bring)}</span></dd></div>
         </dl>
         <p class="going-line">
-          <span class="avatars avatars--initials" aria-hidden="true"><span>KA</span><span>EB</span><span>AM</span></span>
-          <span><strong>${ev.going} going</strong>${friends && !isExec ? ` · ${friends} friend${friends === 1 ? '' : 's'}` : ''}${esc(fewSpots)}</span>
+          <span class="avatars" aria-hidden="true"><span></span><span></span><span></span></span>
+          <span><strong>${ev.going} going</strong>${esc(fewSpots)}</span>
         </p>
         <section class="dabout" aria-labelledby="about-title">
           <h2 class="dabout__title" id="about-title">About</h2>

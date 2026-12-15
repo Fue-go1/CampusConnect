@@ -436,15 +436,17 @@ export function setupPosterMotion(root) {
  *  - it moves only while at least a quarter of it is on screen and the tab
  *    is visible (no hidden work, saves battery);
  *  - its Pause / Play button stops or restarts it for as long as the
- *    screen is open. While it plays, the button's icon hides again when the
- *    mouse has rested on the poster for a moment, so the poster can be watched.
+ *    screen is open. Pointing at the poster shows the icon, which fades out
+ *    when the mouse rests for a moment or soon after a click, so the poster
+ *    can be watched.
  * `backdrop` is the event page's moving background, if any (backdropMotion.js);
  * the same button controls it. A choice to pause or play is kept while the user
  * stays on the page, because it is redrawn when someone RSVPs.
  * Returns a cleanup function for the screen to call when it is left.
  */
 const choice = { page: '', playing: false };
-const IDLE = 2200; // ms without mouse movement before the controls hide
+const IDLE = 1500;  // ms without mouse movement before the controls fade out
+const AFTER_CLICK = 700; // ms the new icon shows after a click
 
 export function initPosterMotion(root, backdrop = null) {
   const motion = setupPosterMotion(root);
@@ -466,17 +468,16 @@ export function initPosterMotion(root, backdrop = null) {
   const label = () => toggles.forEach((b) => {
     b.hidden = false;
     b.classList.toggle('is-playing', playing);
-    // The icon shows what a click does; the word shows what is happening now.
-    b.innerHTML = `<span class="sr-only">${playing ? 'Pause' : 'Play'} ${b.dataset.motionToggle}. </span>
-      <span class="motion-toggle__disc">${playing ? icons.pause : icons.play}</span>
-      <span class="motion-toggle__status">${playing ? 'Playing' : 'Paused'}</span>`;
+    // The icon shows what a click does.
+    b.innerHTML = `<span class="sr-only">${playing ? 'Pause' : 'Play'} ${b.dataset.motionToggle}</span>
+      <span class="motion-toggle__disc">${playing ? icons.pause : icons.play}</span>`;
   });
 
   let idleTimer;
-  const wake = () => {
+  const wake = (ms = IDLE) => {
     toggles.forEach((b) => b.classList.remove('is-idle'));
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => toggles.forEach((b) => b.classList.add('is-idle')), IDLE);
+    idleTimer = setTimeout(() => toggles.forEach((b) => b.classList.add('is-idle')), ms);
   };
 
   const onToggle = () => {
@@ -485,11 +486,11 @@ export function initPosterMotion(root, backdrop = null) {
     choice.playing = playing;
     label();
     sync();
-    wake();
+    wake(AFTER_CLICK);
   };
   toggles.forEach((b) => {
     b.addEventListener('click', onToggle);
-    b.addEventListener('pointermove', wake);
+    b.addEventListener('pointermove', () => wake());
   });
 
   const io = 'IntersectionObserver' in window
