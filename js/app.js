@@ -20,6 +20,7 @@ import { toast } from './components/toast.js';
 import { initScrollFade } from './components/scrollFade.js';
 import { esc, DESKTOP_QUERY } from './utils.js';
 import { registerServiceWorker, setupInstallPrompt, showIOSInstallHint, setupOfflineBanner } from './pwa.js';
+import { shouldShowTour, startTour } from './components/tour.js';
 
 import setup from './screens/setup.js';
 import discover from './screens/discover.js';
@@ -148,6 +149,10 @@ function render({ sync = false } = {}) {
     jumpTo(0);
     // Move focus to the new screen's heading so screen readers announce it.
     main.querySelector('.screen-title')?.focus({ preventScroll: true });
+    // Auto-start the tour the first time a student reaches Discover.
+    if (currentRoute === 'discover' && shouldShowTour()) {
+      setTimeout(startTour, 400);
+    }
   }
 }
 

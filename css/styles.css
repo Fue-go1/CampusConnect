@@ -1380,6 +1380,49 @@ input:hover, select:hover, textarea:hover { border-color: var(--ink-2); }
   .mrow__code > div { width: 160px; }
 }
 
+/* ------------------------------------------------------------------- tour */
+/* Guided tour overlay. The veil darkens the screen for the welcome step (no
+   target); the spot uses box-shadow to darken everything outside the target
+   element for all other steps. The tip is the interactive card. */
+.tour {
+  position: fixed; inset: 0; z-index: 65;
+}
+.tour__veil {
+  position: absolute; inset: 0; background: rgba(31, 25, 39, 0.72);
+}
+.tour__spot {
+  position: fixed; border-radius: 12px; pointer-events: none; z-index: 66;
+  box-shadow: 0 0 0 9999px rgba(31, 25, 39, 0.72);
+  outline: 1.5px solid rgba(255, 255, 255, 0.35); outline-offset: 2px;
+  transition: top 0.25s ease, left 0.25s ease, width 0.25s ease, height 0.25s ease;
+}
+.tour__tip {
+  position: fixed; z-index: 67;
+  background: var(--surface); border-radius: var(--radius);
+  padding: var(--space-4); box-shadow: 0 8px 32px rgba(31, 25, 39, 0.3);
+}
+.tour__tip-hd {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+.tour__count {
+  font-family: var(--font-mono); font-size: var(--fs-xs); letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--muted);
+}
+.tour__skip {
+  border: 0; background: transparent; color: var(--muted); font-size: var(--fs-sm);
+  font-weight: 600; min-height: 36px; padding: 0 var(--space-2); border-radius: 8px; cursor: pointer;
+}
+.tour__skip:hover { color: var(--ink); background: var(--bg); }
+.tour__title {
+  font-family: var(--font-head); font-weight: 700; font-size: var(--fs-xl);
+  margin-bottom: var(--space-2);
+}
+.tour__body {
+  color: var(--ink-2); font-size: var(--fs-sm); line-height: 1.5; margin-bottom: var(--space-4);
+}
+.tour__btns { display: flex; gap: var(--space-2); justify-content: flex-end; }
+
 /* ------------------------------------------- reduced motion: no animation */
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

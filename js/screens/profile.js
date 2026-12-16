@@ -20,6 +20,7 @@ import { toast } from '../components/toast.js';
 import { qrSvg } from '../components/qr.js';
 import { canPromptInstall, promptInstall, onInstallAvailabilityChange, isIOS, isStandalone } from '../pwa.js';
 import { AFTER_SIGN_IN } from './scan.js';
+import { startTour } from '../components/tour.js';
 
 /** Addresses that only work on this computer, so a phone cannot open them. */
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
@@ -176,6 +177,7 @@ export default {
       <section class="section" aria-labelledby="app-title">
         <h2 class="section-title" id="app-title">App</h2>
         <div id="install-area"></div>
+        ${role === 'student' ? '<button type="button" class="btn btn--secondary btn--block" id="take-tour">Take the tour</button>' : ''}
         ${!configured ? '<p class="hint">Local mode: add your Firebase config in <code>js/firebase-config.js</code> to sync events and RSVPs across devices.</p>' : ''}
         ${demoMode ? `
         <button type="button" class="btn btn--danger-text btn--block" id="reset">Reset demo data</button>
@@ -271,6 +273,9 @@ export default {
     };
     drawInstall();
     const stopListening = onInstallAvailabilityChange(drawInstall);
+
+    /* ---- tour ---- */
+    main.querySelector('#take-tour')?.addEventListener('click', startTour);
 
     /* ---- reset (?demo only) ---- */
     main.querySelector('#reset')?.addEventListener('click', () => {

@@ -16,7 +16,7 @@
  * 'campusconnect-v2' (and so on) whenever you edit any file, then reload
  * twice. The activate step below deletes the old cache.
  */
-const CACHE = 'campusconnect-v30';
+const CACHE = 'campusconnect-v31';
 
 const FIREBASE_SDK_URLS = [
   'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js',
@@ -50,6 +50,7 @@ const APP_SHELL = [
   'js/components/posterUpload.js',
   'js/components/scrollFade.js',
   'js/components/backdropMotion.js',
+  'js/components/tour.js',
   'js/screens/setup.js',
   'js/screens/discover.js',
   'js/screens/event.js',

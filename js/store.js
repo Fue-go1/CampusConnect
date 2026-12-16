@@ -29,6 +29,7 @@ export const KEYS = {
   dismissed: 'dismissed',    // { iosHint: true, ... }
   drafts: 'drafts',          // { clubId: form values } saved with "Save draft"
   migratedUid: 'migratedUid', // Firebase UID that already synced local RSVPs/follows
+  tour: 'tour',              // { done: true } once the student has seen the tour
 };
 
 const memory = new Map(); // fallback when storage is unavailable
